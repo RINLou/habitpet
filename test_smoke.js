@@ -198,16 +198,17 @@ async function api(path, body, token) {
   ok('每日场次上限拦截', !!bLimit.error, bLimit.error);
 
   console.log('== 6 兑换/核销状态机 ==');
-  const rd1 = await api('/api/redeem', { rewardId: 'r1' }, T1); // 现金200
-  ok('现金兑换锁定下月加成', rd1.ok && rd1.state.allowanceLocked && rd1.state.allowanceLocked.amount === 200);
-  ok('下月零花钱 = 基础100+200', rd1.state.nextAllowance === 300, rd1.state.nextAllowance);
+  const rd1 = await api('/api/redeem', { rewardId: 'r1' }, T1); // 提前支取现金：扣200羁绊，本月到手160，折损40
+  ok('提前支取现金不写 allowanceLocked', rd1.ok && !rd1.state.allowanceLocked, rd1.state && rd1.state.allowanceLocked);
   const rdCashSt = rd1.state.redemptions[0];
-  ok('现金类直接已核销(不走核销流程)', rdCashSt.status === 'fulfilled', rdCashSt.status);
+  ok('现金类记录 cashAmount=160 且进入 held 走核销', rdCashSt.status === 'held' && rdCashSt.cashAmount === 160, rdCashSt);
+  const rqCash = await api('/api/redeem/request', { redemptionId: rdCashSt.id }, T1);
+  ok('现金类可申请核销 held→requested', rqCash.ok);
   const fulCash = await api('/api/fulfill', { redemptionId: rdCashSt.id }, PT);
-  ok('现金类重复核销被拒', !!fulCash.error);
-  const rdCash2 = await api('/api/redeem', { rewardId: 'r1' }, T1);
-  ok('本月现金只能锁一次', !!rdCash2.error);
-  const rd2 = await api('/api/redeem', { rewardId: 'r2' }, T1); // 券 30 → 231
+  ok('家长确认发放现金 requested→fulfilled', fulCash.ok);
+  const fulCashDup = await api('/api/fulfill', { redemptionId: rdCashSt.id }, PT);
+  ok('现金类重复核销被拒', !!fulCashDup.error);
+  const rd2 = await api('/api/redeem', { rewardId: 'r2' }, T1); // 券 30 → 31
   ok('券类兑换 held', rd2.ok && rd2.state.redemptions[0].status === 'held', rd2.state.redemptions[0].status);
   const rq = await api('/api/redeem/request', { redemptionId: rd2.state.redemptions[0].id }, T1);
   ok('孩子申请核销 held→requested', rq.ok);
@@ -756,6 +757,7 @@ async function api(path, body, token) {
     ok('跨月:无投诉XP照发(+100)', cA.xp === 140, cA.xp);
     ok('跨月:月报生成且月份=2026-09', cA.monthlyReports.length === 1 && cA.monthlyReports[0].monthKey === '2026-09');
     ok('跨月:月报结余250+奖100=350', cA.monthlyReports[0].endIntimacy === 250 && cA.monthlyReports[0].noComplaintBonus === 100 && cA.monthlyReports[0].finalIntimacy === 350);
+    ok('跨月:月报快照 allowanceYuan=350（基础0+350×1）', cA.monthlyReports[0].baseAllowance === 0 && cA.monthlyReports[0].pointsToYuan === 1 && cA.monthlyReports[0].allowanceYuan === 350, cA.monthlyReports[0]);
     ok('跨月:收支摘要只统计上月(20/-0)', cA.monthlyReports[0].summary.intimacyDelta === 20 && cA.monthlyReports[0].summary.xpDelta === 5, cA.monthlyReports[0].summary);
     ok('跨月:月报快照为上月末等级', cA.monthlyReports[0].level === 3, cA.monthlyReports[0].level);
     // 场景B：上月有 active 投诉 → 无奖、XP 不加、投诉归档
@@ -1064,6 +1066,145 @@ async function api(path, body, token) {
     // 兄妹动态流也能看到共愿达成
     const meBAch = await api('/api/me', {}, TB);
     ok('v13.6 comeback/sharedGoal 字段完备', typeof meBAch.comebackCount === 'number' && Array.isArray(meBAch.feedHistory));
+  }
+
+  console.log('== 25 v13.7 月结零花钱口径 & 提前支取现金 ==');
+  {
+    const EN = require('./lib/engine');
+    // 1) allowanceView：本月零花钱=上月结算；下月预计=本月羁绊+预计无投诉+基础；旧 allowanceLocked 完全忽略
+    const famV = { config: { baseAllowance: 0, pointsToYuan: 1, initialIntimacy: 0 }, rules: { noComplaint: 20 } };
+    const kidYouzi = {
+      id: 'yz', intimacy: 140, rules: { noComplaint: 20 }, complaints: [],
+      allowanceLocked: { amount: 120, monthKey: '2026-11' },
+      monthlyReports: [{ monthKey: '2026-11', endIntimacy: 100, noComplaintBonus: 20, finalIntimacy: 120, complained: false }]
+    };
+    const avY = EN.allowanceView(famV, kidYouzi, new Date('2026-12-25T10:00:00'));
+    ok('v13.7 老月报缺字段兼容回退本月零花钱=120', avY.current && avY.current.allowanceYuan === 120 && avY.current.baseAllowance === 0, avY.current);
+    ok('v13.7 下月预计=140+20=160 且忽略旧 allowanceLocked 120', avY.next.allowanceYuan === 160 && avY.next.noComplaintBonus === 20, avY.next);
+    // 2) 当月有投诉 → 下月预计无投诉奖=0
+    const kidComp = { ...kidYouzi, monthlyReports: [], complaints: [{ status: 'active', monthKey: '2026-12' }] };
+    const avC = EN.allowanceView(famV, kidComp, new Date('2026-12-25T10:00:00'));
+    ok('v13.7 首月未结算 current=null', avC.current === null);
+    ok('v13.7 本月有投诉时下月预计无加成=140', avC.next.complained === true && avC.next.noComplaintBonus === 0 && avC.next.allowanceYuan === 140, avC.next);
+    // 3) 跨月快照防篡改：结完后再改 baseAllowance/pointsToYuan，本月零花钱仍按快照
+    const kidSnap = { id: 'sn', intimacy: 116, xp: 0, level: 5, monthKey: '2026-12', complaints: [], feedStreak: 3, monthlyReports: [] };
+    const famSnap = { config: { baseAllowance: 0, pointsToYuan: 1, initialIntimacy: 0 }, rules: { noComplaint: 20 }, ledger: [], children: { sn: kidSnap } };
+    EN.ensureMonth(famSnap, kidSnap, new Date('2027-01-01T09:00:00'));
+    famSnap.config.baseAllowance = 500;
+    famSnap.config.pointsToYuan = 3;
+    const avSnap = EN.allowanceView(famSnap, kidSnap, new Date('2027-01-02T09:00:00'));
+    ok('v13.7 翻月后本月零花钱按快照136锁定不受改配置影响', avSnap.current && avSnap.current.monthKey === '2026-12' && avSnap.current.allowanceYuan === 136, avSnap.current);
+    ok('v13.7 翻月后下月预计按新配置估算(500+(0+20)×3=560)', avSnap.next.allowanceYuan === 560, avSnap.next);
+    // 4) 提前支取奖励配置校验 + 120扣分得100现金 + 同月可再兑 + 账本含折损
+    const rReg7 = await api('/api/register', { username: 'v137_' + Date.now(), password: 'password123', familyName: '零花钱测试家' });
+    const P7 = rReg7.token;
+    const k7 = await api('/api/child', { name: '小柚', grade: '初二' }, P7);
+    const id7 = k7.childId || (k7.child && k7.child.id);
+    const bc7 = await api('/api/child/bindcode', { childId: id7 }, P7);
+    const T7 = (await api('/api/bind', { code: bc7.code })).token;
+    await api('/api/config', { baseAllowance: 0, initialIntimacy: 0 }, P7);
+    await api('/api/manual', { childId: id7, delta: 260, reason: '测试攒分' }, P7);
+    const badCashHi = await api('/api/reward', { name: '非法现金', cost: 120, cashAmount: 150, type: 'cash' }, P7);
+    ok('v13.7 cashAmount > cost 被拒', !!badCashHi.error);
+    const badCashZero = await api('/api/reward', { name: '零现金', cost: 120, cashAmount: 0, type: 'cash' }, P7);
+    ok('v13.7 cashAmount <= 0 被拒', !!badCashZero.error);
+    const addCashOk = await api('/api/reward', { name: '提前支取100', cost: 120, cashAmount: 100, type: 'cash', desc: '急用兑现' }, P7);
+    const rw120 = addCashOk.family.rewards.find(x => x.name === '提前支取100');
+    ok('v13.7 新增 120→100 提前支取奖励成功', addCashOk.ok && rw120 && rw120.cashAmount === 100, rw120);
+    // 同月连兑两次（每次扣120得100，共扣240，剩20）
+    const d1 = await api('/api/redeem', { rewardId: rw120.id }, T7);
+    const d2 = await api('/api/redeem', { rewardId: rw120.id }, T7);
+    ok('v13.7 同月可多次提前支取(不再限一次)', d1.ok && d2.ok && d2.state.intimacy === 120 && !d2.state.allowanceLocked, { int: d2.state && d2.state.intimacy, locked: d2.state && d2.state.allowanceLocked });
+    // 注意初始自带 initialIntimacy=100 → +260=360，扣两次120剩120；下月预计=基础0+(120+无投诉100)=220
+    ok('v13.7 提前支取后下月预计按剩余羁绊120+无投诉100=220', d2.state.nextAllowance === 220, d2.state.allowanceSummary);
+    const fam7 = await api('/api/family', {}, P7);
+    const cashLg = (fam7.ledger || []).find(l => l.reason && l.reason.includes('提前支取 ¥100') && l.reason.includes('折损 20'));
+    ok('v13.7 账本记录提前支取 ¥100 与折损 20', !!cashLg, cashLg && cashLg.reason);
+    const rep7 = await api('/api/report', {}, P7);
+    ok('v13.7 微信月报输出本月零花钱与下月预计', rep7.ok && rep7.text.includes('本月零花钱') && rep7.text.includes('下月预计'), rep7.text);
+    // 5) 版本与盲审回归：APP_VERSION 同步 v13.7 APK(14/v13.7)、兑换账目禁止撤销防双付、cashAmount:null 拒 400、汇率联动校验、手动结算防跨月重结
+    const avNow = await fetch(B + '/api/appversion').then(r => r.json());
+    ok('v13.7 APP_VERSION 与 v13.7 APK 一致(14/v13.7)', avNow.ok && avNow.versionCode === 14 && avNow.versionName === 'v13.7', avNow);
+    const cashLgUndo = await api('/api/ledger/undo', { ledgerId: cashLg.id, pin: '1234' }, P7);
+    ok('v13.7 兑换账目禁止直接撤销防双付', !!cashLgUndo.error && cashLgUndo.error.includes('兑换'), cashLgUndo);
+    const badCashNull = await api('/api/reward', { name: '空现金', cost: 120, cashAmount: null, type: 'cash' }, P7);
+    ok('v13.7 cashAmount:null 返回 400 错误', !!badCashNull.error);
+    await api('/api/config', { pointsToYuan: 0.5 }, P7);
+    const badCashRate = await api('/api/reward', { name: '超汇率现金', cost: 120, cashAmount: 100, type: 'cash' }, P7);
+    ok('v13.7 汇率0.5时 120分月底仅值¥60，填¥100被拒', !!badCashRate.error, badCashRate);
+    // 手动提前结 2026-12 后跨月到 2027-01 不重复生成第二条 2026-12 月报
+    const kidM = { id: 'km', name: '防重娃', intimacy: 100, xp: 0, level: 2, pet: { speciesId: 'volt', nickname: '小电', stats: { str: 1, agi: 1, int: 1, vit: 1, luk: 1 }, freePoints: 0, skills: [], maxHpBonus: 0 }, monthKey: null, complaints: [], feedStreak: 0, monthlyReports: [] };
+    const famM = { config: { baseAllowance: 0, pointsToYuan: 1, initialIntimacy: 0 }, rules: { noComplaint: 20 }, ledger: [], children: { km: kidM } };
+    EN.ensureMonth(famM, kidM, new Date('2026-12-25T09:00:00'));
+    EN.ensureMonth(famM, kidM, new Date('2027-01-01T09:00:00'));
+    ok('v13.7 手动提前结算后翻月不重复生成同月月报', kidM.monthlyReports.filter(x => x.monthKey === '2026-12').length === 1 && kidM.xp === 20, { cnt: kidM.monthlyReports.length, xp: kidM.xp });
+    // 暂停计跨月停留在 2026-11 时 isPrevMonth === false
+    const avPause = EN.allowanceView(famV, kidYouzi, new Date('2027-01-05T10:00:00'));
+    ok('v13.7 暂停计跨月时上上月月报 isPrevMonth=false', avPause.current && avPause.current.isPrevMonth === false, avPause.current);
+    // 6) A/B 五项回归单测
+    // A2: /api/redeem 已移出 local.js 离线队列，强制直连云端
+    const localSrc = fs.readFileSync(path.join(__dirname, 'public', 'lib', 'local.js'), 'utf8');
+    ok('v13.7 A2 /api/redeem 已移出离线队列与本地 handler', !localSrc.includes("'/api/redeem'"));
+    // A3: monthSummary 按本地自然日计算（2026-12-31T20:00:00.000Z 在 UTC+8/+9 均已进入 2027-01-01，不得算进 2026-12）
+    const tzKid = { id: 'tz1', name: '时区娃', intimacy: 100, xp: 0, level: 2, pet: { speciesId: 'volt', nickname: '小电', stats: { str: 1, agi: 1, int: 1, vit: 1, luk: 1 }, freePoints: 0, skills: [], maxHpBonus: 0 }, monthKey: '2026-12', complaints: [], feedStreak: 0, monthlyReports: [] };
+    const tzFam = { config: { baseAllowance: 0, pointsToYuan: 1, initialIntimacy: 0 }, rules: { noComplaint: 20 }, children: { tz1: tzKid }, ledger: [
+      { id: 'tzl1', childId: 'tz1', ts: '2026-12-31T20:00:00.000Z', delta: 50, xp: 50, reversed: false },
+      { id: 'tzl2', childId: 'tz1', ts: '2026-12-15T08:00:00.000Z', delta: 30, xp: 30, reversed: false }
+    ] };
+    EN.ensureMonth(tzFam, tzKid, new Date('2027-01-01T10:00:00'));
+    const tzSum = tzKid.monthlyReports[0] && tzKid.monthlyReports[0].summary;
+    ok('v13.7 A3 monthSummary 按本地时区排除跨月 UTC 账目', tzSum && tzSum.intimacyDelta === 30 && tzSum.entries === 1, tzSum);
+    // B4a: 触底扣分后取消投诉/撤销账目不白赚差额
+    const kPoor = await api('/api/child', { name: '小穷', grade: 'G3' }, P7);
+    const idPoor = kPoor.childId || (kPoor.child && kPoor.child.id);
+    await api('/api/config', { initialIntimacy: 0 }, P7);
+    await api('/api/manual', { childId: idPoor, delta: 20, reason: '初始20' }, P7);
+    const cpPoor = await api('/api/complaint', { childId: idPoor, source: 'teacher', delta: 50, reason: '触底测试' }, P7);
+    const bal0 = cpPoor.family.children.find(x => x.id === idPoor).intimacy;
+    const ccPoor = await api('/api/complaint/cancel', { childId: idPoor, recId: cpPoor.complaintId }, P7);
+    const balAfterCancel = ccPoor.family.children.find(x => x.id === idPoor).intimacy;
+    ok('v13.7 B4a 余额20扣50归0，取消投诉仅退20不白赚30', bal0 === 0 && balAfterCancel === 20, { bal0, balAfterCancel });
+    const manNeg = await api('/api/manual', { childId: idPoor, delta: -50, reason: '手动触底' }, P7);
+    const lgNeg = manNeg.family.ledger.find(l => l.childId === idPoor && l.reason.includes('手动触底'));
+    const undoNeg = await api('/api/ledger/undo', { ledgerId: lgNeg.id, pin: '1234' }, P7);
+    const balAfterUndo = undoNeg.family.children.find(x => x.id === idPoor).intimacy;
+    ok('v13.7 B4a 余额20手动扣50归0，撤销仅退20不白赚30', balAfterUndo === 20, { balAfterUndo });
+    // B4b: 觉醒+神兽倍率下原路退回不走加成
+    const dragonKid = { id: 'dr', intimacy: 100, level: 22, pet: { speciesId: 'dragon' } };
+    const dAct = EN.addIntimacy(dragonKid, -50);
+    const dBack = EN.addIntimacy(dragonKid, Math.abs(dAct), { raw: true });
+    ok('v13.7 B4b 觉醒神兽原路退回50不走8%倍率', dAct === -50 && dBack === 50 && dragonKid.intimacy === 100, { dAct, dBack, int: dragonKid.intimacy });
+    // B5a: 月中提前结算后新记投诉，跨月自动顺延进新月并保留 active
+    const kidEarly = { id: 'ke', name: '顺延娃', intimacy: 100, xp: 0, level: 2, pet: { speciesId: 'volt', nickname: '小电', stats: { str: 1, agi: 1, int: 1, vit: 1, luk: 1 }, freePoints: 0, skills: [], maxHpBonus: 0 }, monthKey: null, complaints: [], feedStreak: 0, monthlyReports: [] };
+    const famEarly = { config: { baseAllowance: 0, pointsToYuan: 1, initialIntimacy: 0 }, rules: { noComplaint: 20 }, ledger: [], children: { ke: kidEarly } };
+    EN.ensureMonth(famEarly, kidEarly, new Date('2026-12-25T09:00:00'));
+    kidEarly.complaints.push({ id: 'cpe1', src: 'teacher', delta: 20, actualDelta: 20, ts: new Date('2026-12-26T10:00:00').toISOString(), monthKey: '2026-12', status: 'active' });
+    EN.ensureMonth(famEarly, kidEarly, new Date('2027-01-01T09:00:00'));
+    ok('v13.7 B5a 提前结算后的新投诉跨月自动顺延至2027-01', kidEarly.complaints[0].status === 'active' && kidEarly.complaints[0].monthKey === '2027-01', kidEarly.complaints[0]);
+    // B5b: complaintEdit 拒绝修改已取消/归档投诉
+    const badEditArchived = await api('/api/complaint/edit', { childId: idPoor, recId: cpPoor.complaintId, delta: 10 }, P7);
+    ok('v13.7 B5b 已取消/归档投诉禁止修改', !!badEditArchived.error, badEditArchived);
+    // A1: 确认各改分入口均有 ensureMonth 前置（源码级校验 + 运行无异常）
+    const srvSrc = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
+    const hasApproveEM = /async approve\([\s\S]{0,400}engine\.ensureMonth\(f, c\)/.test(srvSrc);
+    const hasManualEM = /async manual\([\s\S]{0,250}engine\.ensureMonth\(f, c\)/.test(srvSrc);
+    const hasCompEM = /async complaint\([\s\S]{0,250}engine\.ensureMonth\(f, c\)/.test(srvSrc);
+    const hasRedeemEM = /async redeem\([\s\S]{0,250}engine\.ensureMonth\(f, c\)/.test(srvSrc);
+    const hasSgEM = /async sharedGoalContribute\([\s\S]{0,250}engine\.ensureMonth\(f, c\)/.test(srvSrc);
+    ok('v13.7 A1 五大改分入口均已前置 ensureMonth', hasApproveEM && hasManualEM && hasCompEM && hasRedeemEM && hasSgEM, { hasApproveEM, hasManualEM, hasCompEM, hasRedeemEM, hasSgEM });
+    // 7) 盲审第 2 轮回归：投诉账目禁撤防双退 + 触底投诉仅改备注不误补扣
+    const cpNoUndo = await api('/api/complaint', { childId: idPoor, source: 'teacher', delta: 50, reason: '防双退' }, P7);
+    const cpLg = cpNoUndo.family.ledger.find(l => l.childId === idPoor && l.reason.includes('防双退'));
+    const cpUndoTry = await api('/api/ledger/undo', { ledgerId: cpLg.id, pin: '1234' }, P7);
+    ok('v13.7 投诉账目禁止直接撤销防双退分', cpLg && cpLg.noUndo === true && !!cpUndoTry.error && cpUndoTry.error.includes('投诉'), cpUndoTry);
+    // 余额 0，刚才触底 actualDelta=0；先给孩子攒 30 分，再仅修改投诉事由（delta 仍传 50）→ 不得误扣这 30 分
+    await api('/api/manual', { childId: idPoor, delta: 30, reason: '新攒30' }, P7);
+    const cpEditNote = await api('/api/complaint/edit', { childId: idPoor, recId: cpNoUndo.complaintId, delta: 50, reason: '改错别字' }, P7);
+    const balAfterNote = cpEditNote.family.children.find(x => x.id === idPoor).intimacy;
+    ok('v13.7 触底投诉仅改事由(delta未变)不误补扣新分', balAfterNote === 30, { balAfterNote });
+    // feed 账目带 actualDelta
+    const hasFeedAct = /每日作业投喂[\s\S]{0,80}actualDelta:\s*actFeed/.test(srvSrc) && /连续打卡[\s\S]{0,80}actualDelta:\s*actBonus/.test(srvSrc);
+    ok('v13.7 feed 投喂与连签账目均记录 actualDelta', hasFeedAct);
   }
 
   console.log(`\n========== 结果：${pass} 通过 / ${fail} 失败 ==========`);

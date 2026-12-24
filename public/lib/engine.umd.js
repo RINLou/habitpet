@@ -102,8 +102,11 @@ function intimacyMult(child) {
   return Number(m.toFixed(2));
 }
 // 正向加分享受加成；小数部分挂在 intimacyFrac 累积，凑整发放（保证长期恰为 3%/5%）
-function addIntimacy(child, delta) {
-  if (delta > 0) {
+// opts.raw = true：原路退回/撤销账目时跳过正向倍率，防止撤销投诉或账目反而白赚加成
+// 返回实际羁绊变动值（正=实加，负=实扣，触底时与名义 delta 不同）
+function addIntimacy(child, delta, opts) {
+  const before = child.intimacy;
+  if (delta > 0 && !(opts && opts.raw)) {
     const m = intimacyMult(child);
     if (m > 1) {
       child.intimacyFrac = (child.intimacyFrac || 0) + delta * (m - 1);
@@ -112,6 +115,7 @@ function addIntimacy(child, delta) {
     }
   }
   child.intimacy = Math.max(0, child.intimacy + delta);
+  return child.intimacy - before;
 }
 
 // —— 缺席机制（v5）：默认温和模式，只提醒不惩罚；严格模式需家长显式开启 ——
@@ -193,41 +197,124 @@ function noteWeekEarn(child, amount) { if (amount > 0) child.weekEarned = (child
 // v7: 跨月即生成「上月月报」存档（老板需求：1号发零花钱时上月羁绊要能看到）。
 //     无投诉奖羁绊记入上月月报结余，不再混入新月初始羁绊；+心光奖励保留实际发放。
 function monthSummary(family, child, lastMk, curMk) {
-  // 上月收支摘要：按账本现有记录统计（账本截断 2000 条前的老记录不计入）
+  // 上月收支摘要：按本地时区自然日统计（避免 UTC+8/+9 每月 1 号凌晨错归上月）
   const from = lastMk + '-01', to = curMk + '-01';
   let dSum = 0, xSum = 0, n = 0;
   for (const l of family.ledger) {
     if (!l || l.childId !== child.id || !l.ts) continue;
-    const day = String(l.ts).slice(0, 10);
+    const dObj = new Date(l.ts);
+    const day = isNaN(dObj.getTime()) ? String(l.ts).slice(0, 10) : dateKey(dObj);
     if (day < from || day >= to) continue;
     if (l.reversed) continue;                    // 已撤销的记录不计收支
     dSum += l.delta || 0; xSum += l.xp || 0; n++;
   }
   return { entries: n, intimacyDelta: dSum, xpDelta: xSum };
 }
+function prevMonthKey(now = new Date()) {
+  return monthKey(new Date(now.getFullYear(), now.getMonth() - 1, 1));
+}
+// v13.7: 零花钱金额取整（保留最多 2 位小数，消除浮点尾差）
+function roundMoney(v) { return Math.round((Number(v) || 0) * 100) / 100; }
+// v13.7: 统一零花钱月结视图（前后端 + 离线壳共用同一套口径）
+//   current = 最近一次已结算月报（仅当 monthKey === 上自然月时视为「本月零花钱」，否则标明原结算月份）
+//   next    = 下月预计零花钱（基础 + (本月当前羁绊 + 预计无投诉奖) × 汇率）
+//   历史字段 child.allowanceLocked 不再参与任何零花钱计算（现金奖励已改为本月提前支取）。
+function allowanceView(family, child, now = new Date()) {
+  const cfg = (family && family.config) || {};
+  const rules = (child && child.rules) || {};
+  const famRules = (family && family.rules) || {};
+  const baseAllowance = roundMoney(Math.max(0, Number(cfg.baseAllowance) || 0));
+  const pointsToYuan = Math.max(0.1, Number(cfg.pointsToYuan) || 1);
+  const noComplaintRule = Math.max(0, Number(rules.noComplaint !== undefined ? rules.noComplaint : famRules.noComplaint) || 0);
+  const curMk = monthKey(now);
+  const prevMk = prevMonthKey(now);
+  const complained = activeComplaints(child, curMk).length > 0;
+  const nextBonus = complained ? 0 : noComplaintRule;
+  const nextIntimacy = Math.max(0, Number(child && child.intimacy) || 0);
+  const nextFinalIntimacy = nextIntimacy + nextBonus;
+  const nextYuan = roundMoney(baseAllowance + nextFinalIntimacy * pointsToYuan);
+
+  const lastRep = (child && Array.isArray(child.monthlyReports) && child.monthlyReports.length) ? child.monthlyReports[0] : null;
+  let current = null;
+  if (lastRep && typeof lastRep === 'object') {
+    const repBase = (typeof lastRep.baseAllowance === 'number') ? roundMoney(Math.max(0, lastRep.baseAllowance)) : baseAllowance;
+    const repRate = (typeof lastRep.pointsToYuan === 'number' && lastRep.pointsToYuan > 0) ? lastRep.pointsToYuan : pointsToYuan;
+    const repEnd = Number(lastRep.endIntimacy) || 0;
+    const repBonus = Number(lastRep.noComplaintBonus) || 0;
+    const repFinal = (typeof lastRep.finalIntimacy === 'number') ? lastRep.finalIntimacy : (repEnd + repBonus);
+    const repYuan = (typeof lastRep.allowanceYuan === 'number') ? roundMoney(lastRep.allowanceYuan) : roundMoney(repBase + repFinal * repRate);
+    current = {
+      monthKey: lastRep.monthKey,
+      isPrevMonth: lastRep.monthKey === prevMk,
+      endIntimacy: repEnd,
+      noComplaintBonus: repBonus,
+      finalIntimacy: repFinal,
+      baseAllowance: repBase,
+      pointsToYuan: repRate,
+      allowanceYuan: repYuan,
+      complained: !!lastRep.complained
+    };
+  }
+  return {
+    current,
+    next: {
+      monthKey: curMk,
+      intimacy: nextIntimacy,
+      noComplaintBonus: nextBonus,
+      noComplaintRule,
+      complained,
+      baseAllowance,
+      pointsToYuan,
+      finalIntimacy: nextFinalIntimacy,
+      allowanceYuan: nextYuan
+    }
+  };
+}
 function ensureMonth(family, child, now = new Date()) {
   if (child.pausedAt) return;                    // 暂停计：不重置不计连击不扣分
   const mk = monthKey(now);
   if (child.monthKey === mk) return;
   const lastMk = child.monthKey || mk;                    // 尚未更新，即"上月"（手动结算 monthKey=null 时按当前自然月结清）
-  const complained = activeComplaints(child, lastMk).length > 0;
+  const settledReport = Array.isArray(child.monthlyReports) ? child.monthlyReports.find(r => r && r.monthKey === lastMk) : null;
+  const alreadySettled = !!settledReport;
+  const settledTs = settledReport && settledReport.settledAt ? Date.parse(settledReport.settledAt) : NaN;
+  const complained = alreadySettled ? false : activeComplaints(child, lastMk).length > 0;
   const prevIntimacy = child.intimacy;                    // 上月账面结余（重置前快照）
   child.monthKey = mk;
-  // 归档上月投诉：保留历史可查，但不再计入新月
+  // 归档上月投诉：保留历史可查，但不再计入新月；
+  // 若该月曾提前手动结算过，结算时间之后新记的投诉自动顺延进新月，防止静默吞掉
   if (Array.isArray(child.complaints)) {
     for (const c of child.complaints) {
-      if (c.status === 'active' && (c.monthKey || lastMk) === lastMk) c.status = 'archived';
+      if (c.status === 'active' && (c.monthKey || lastMk) === lastMk) {
+        const cTs = c.ts ? Date.parse(c.ts) : NaN;
+        if (alreadySettled && !isNaN(settledTs) && !isNaN(cTs) && cTs > settledTs) {
+          c.monthKey = mk;
+        } else {
+          c.status = 'archived';
+        }
+      }
     }
   }
   child.weekEarned = 0;
+  // 防手动提前结算后跨月重复生成同月月报、重复发无投诉奖与初始羁绊
+  if (alreadySettled) {
+    family.ledger.unshift({ id: newId('l'), ts: now.toISOString(), childId: child.id, childName: child.name, delta: 0, xp: 0, reason: `月度切换：进入 ${mk}（${lastMk} 已提前结算，跳过重复月结）`, by: 'system', after: child.intimacy });
+    return;
+  }
   const rule = (child.rules && child.rules.noComplaint !== undefined) ? child.rules.noComplaint : family.rules.noComplaint;   // v4: 每孩子独立规则
-  // v7: 生成上月月报并存档（最近 24 个月）
+  // v7: 生成上月月报并存档（最近 24 个月）；v13.7: 快照基础零花钱/汇率/应发零花钱
   const bonus = complained ? 0 : rule;
+  const finalIntimacy = Math.max(0, prevIntimacy) + bonus;
+  const cfg = family.config || {};
+  const baseAllowance = roundMoney(Math.max(0, Number(cfg.baseAllowance) || 0));
+  const pointsToYuan = Math.max(0.1, Number(cfg.pointsToYuan) || 1);
+  const allowanceYuan = roundMoney(baseAllowance + finalIntimacy * pointsToYuan);
   const report = {
     monthKey: lastMk, settledAt: now.toISOString(),
     endIntimacy: prevIntimacy,                   // 上月账面结余
     noComplaintBonus: bonus,                     // 无投诉奖（记入上月月报）
-    finalIntimacy: prevIntimacy + bonus,         // 上月最终羁绊 = 结余 + 奖励
+    finalIntimacy,                               // 上月最终羁绊 = 结余 + 奖励
+    baseAllowance, pointsToYuan, allowanceYuan,  // v13.7: 结算零花钱快照，防改设置影响历史账
     complained, level: child.level, xp: child.xp, feedStreak: child.feedStreak || 0,
     summary: monthSummary(family, child, lastMk, mk)
   };
@@ -365,6 +452,6 @@ function markDailyQuest(family, child, type, now = new Date()) {
   return { justRewarded: false };
 }
 
-return { levelFromXp, xpForLevel, stageOf, addXP, subXP, battleXpGain, battleXpDailyCap, addIntimacy, intimacyMult, activeComplaints, monthKey, dateKey, weekKey, yesterdayKey, canEarnWeek, noteWeekEarn, ensureMonth, settleSemester, ensureSemester, inFeedWindow, STAGES, daysSince, absenceMode, hungerCheck, revivePet, hiddenPetEligibility, setRng, rollFeedEvent, FEED_EVENTS, QUEST_POOL, ensureDailyQuests, markDailyQuest, QUEST_REWARD };
+return { levelFromXp, xpForLevel, stageOf, addXP, subXP, battleXpGain, battleXpDailyCap, addIntimacy, intimacyMult, activeComplaints, monthKey, prevMonthKey, dateKey, weekKey, yesterdayKey, canEarnWeek, noteWeekEarn, roundMoney, allowanceView, ensureMonth, settleSemester, ensureSemester, inFeedWindow, STAGES, daysSince, absenceMode, hungerCheck, revivePet, hiddenPetEligibility, setRng, rollFeedEvent, FEED_EVENTS, QUEST_POOL, ensureDailyQuests, markDailyQuest, QUEST_REWARD };
 
 });

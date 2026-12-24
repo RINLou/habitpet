@@ -2,22 +2,22 @@
 // 策略：/api/ 与 /apk/ 一律不拦；页面入口 network-first；
 // 预缓存仅包含核心 Shell + 愿望球 + 全部 30 张新版 512×512 透明底立绘；
 // 其他静态资源运行时按需缓存且严格校验 res.ok，防 403/500 HTML 污染缓存。
-const CACHE = 'hp-v32';
+const CACHE = 'hp-v33';
 const ASSETS = [
   '/',
   '/index.html',
-  '/app.js?v=32',
-  '/audio.js?v=32',
-  '/style.css?v=32',
-  '/anim/player.js?v=32',
-  '/runtime-config.js?v=32',
+  '/app.js?v=33',
+  '/audio.js?v=33',
+  '/style.css?v=33',
+  '/anim/player.js?v=33',
+  '/runtime-config.js?v=33',
   '/manifest.json',
-  '/lib/species.umd.js?v=32',
-  '/lib/localstore.js?v=32',
-  '/lib/engine.umd.js?v=32',
-  '/lib/battle.umd.js?v=32',
-  '/lib/adventure.umd.js?v=32',
-  '/lib/local.js?v=32',
+  '/lib/species.umd.js?v=33',
+  '/lib/localstore.js?v=33',
+  '/lib/engine.umd.js?v=33',
+  '/lib/battle.umd.js?v=33',
+  '/lib/adventure.umd.js?v=33',
+  '/lib/local.js?v=33',
   '/img/icon-192.png',
   '/img/wishball.webp',
   '/img/species/firam/adult.webp',

@@ -637,6 +637,38 @@ async function boot() {
   checkAppUpdate();   // v7: APK 壳内检查新版本（非壳环境静默跳过）
 }
 
+function allowanceFmtRate(rate) {
+  const r = Number(rate) || 1;
+  return r === 1 ? '' : ` ×${r}`;
+}
+function allowanceMonthLabel(cur) {
+  if (!cur) return '本月零花钱';
+  if (cur.isPrevMonth !== false) return '本月零花钱';
+  const m = String(cur.monthKey || '').split('-')[1];
+  return m ? `${Number(m)}月结算` : '上期结算';
+}
+function cashRewardInfo(r, rate) {
+  const cost = Number(r && r.cost) || 0;
+  const ptRate = Math.max(0.1, Number(rate) || 1);
+  const settleYuan = Math.round(cost * ptRate * 100) / 100;
+  const cashYuan = (r && typeof r.cashAmount === 'number' && r.cashAmount > 0) ? Math.min(settleYuan, Math.round(r.cashAmount * 100) / 100) : settleYuan;
+  const fee = Math.round(Math.max(0, settleYuan - cashYuan) * 100) / 100;
+  return { cost, rate: ptRate, settleYuan, cashYuan, fee };
+}
+function formatAllowanceLine(av) {
+  if (!av || !av.next) return { cur: '', next: '' };
+  const n = av.next;
+  const nRate = allowanceFmtRate(n.pointsToYuan);
+  const nBonus = n.complained ? '本月有投诉无加成' : `无投诉 +${n.noComplaintBonus}`;
+  const next = `下月预计 ¥${n.allowanceYuan}（基础 ¥${n.baseAllowance} + ${nRate ? `(羁绊 ${n.intimacy} + ${nBonus})${nRate}` : `羁绊 ${n.intimacy} + ${nBonus}`}）`;
+  const c = av.current;
+  const cRate = c ? allowanceFmtRate(c.pointsToYuan) : '';
+  const cCore = c ? `羁绊 ${c.endIntimacy}${c.complained ? ' · 有投诉无加成' : ` + 无投诉 +${c.noComplaintBonus}`}` : '';
+  const cur = c
+    ? `${esc(c.monthKey)} 结算：基础 ¥${c.baseAllowance} + ${cRate ? `(${cCore})${cRate}` : cCore}`
+    : '本月零花钱：待下月首次结算';
+  return { cur, next };
+}
 // —— v7: 历史月报（跨月自动结算存档；孩子端查自己、家长端查全家）——
 async function openMonthly() {
   openModal('<div class="card"><h3>📊 历史月报</h3><div class="muted-line">加载中…</div></div>');
@@ -644,18 +676,25 @@ async function openMonthly() {
   if (r.error) { openModal(`<div class="card"><h3>📊 历史月报</h3><div class="muted-line">${esc(r.error)}</div><button class="btn ghost" style="margin-top:10px" onclick="closeModal()">关闭</button></div>`); return; }
   const html = `<div class="card">
     <h3>📊 历史月报</h3>
-    <div class="muted-line">每月跨月时自动结算上月存档；无投诉奖励计入上月最终结余，不再叠进新月初始羁绊。</div>
-    ${(r.children || []).map(k => `
-      <div style="margin-top:10px"><b>${esc(k.childName)}</b> <span class="s">${k.currentMonth} 当前羁绊 ${k.currentIntimacy}</span></div>
-      ${(k.reports || []).map(rp => `
+    <div class="muted-line">每月跨月时自动结算上月零花钱（基础 + (月末羁绊 + 无投诉奖) × 汇率），翻月后即作为「本月零花钱」展示。</div>
+    ${(r.children || []).map(k => {
+      const av = k.allowanceSummary;
+      return `
+      <div style="margin-top:10px"><b>${esc(k.childName)}</b> <span class="s">${esc(k.currentMonth)} 当前羁绊 ${k.currentIntimacy}${av && av.next ? ` · 下月预计 ¥${av.next.allowanceYuan}` : ''}</span></div>
+      ${(k.reports || []).map(rp => {
+        const repYuan = typeof rp.allowanceYuan === 'number' ? rp.allowanceYuan : rp.finalIntimacy;
+        const repBase = typeof rp.baseAllowance === 'number' ? rp.baseAllowance : 0;
+        const repRate = allowanceFmtRate(rp.pointsToYuan);
+        return `
         <div class="item">
           <div class="t">
-            <div class="n">📅 ${esc(rp.monthKey)}</div>
-            <div class="s">结余 ${rp.endIntimacy}${rp.noComplaintBonus ? ' + 无投诉奖 ' + rp.noComplaintBonus : ''} → 最终 <b>${rp.finalIntimacy}</b> · Lv${rp.level} · 连击 ${rp.feedStreak} 天${rp.complained ? ' · ⚠️ 上月有投诉' : ''}</div>
+            <div class="n">📅 ${esc(rp.monthKey)} · 零花钱 ¥${repYuan}</div>
+            <div class="s">基础 ¥${repBase} + (结余 ${rp.endIntimacy}${rp.noComplaintBonus ? ' + 无投诉奖 ' + rp.noComplaintBonus : ''} → ${rp.finalIntimacy})${repRate} · Lv${rp.level} · 连击 ${rp.feedStreak} 天${rp.complained ? ' · ⚠️ 上月有投诉' : ''}</div>
             ${rp.summary ? `<div class="s">收支：羁绊 ${rp.summary.intimacyDelta >= 0 ? '+' : ''}${rp.summary.intimacyDelta}，心光 ${rp.summary.xpDelta >= 0 ? '+' : ''}${rp.summary.xpDelta}（${rp.summary.entries} 笔）</div>` : ''}
           </div>
-        </div>`).join('') || '<div class="muted-line">还没有历史月报（从下个自然月首次进入时生成）</div>'}
-    `).join('') || '<div class="muted-line">还没有数据</div>'}
+        </div>`;
+      }).join('') || '<div class="muted-line">还没有历史月报（从下个自然月首次进入时生成）</div>'}`;
+    }).join('') || '<div class="muted-line">还没有数据</div>'}
     <button class="btn ghost" style="margin-top:10px" onclick="closeModal()">关闭</button>
   </div>`;
   openModal(html);
@@ -851,7 +890,7 @@ function renderChild() {
         <div class="title">${esc(me.name)}${me.holidayMode ? ` <span class="top-chip holiday">${ic('sun', 'sm')}假期</span>` : ''}</div>
         <div class="topbar-chips">
           ${paused ? `<span class="top-chip">暂停计中</span>` : `<span class="top-chip heart">${ic('heart', 'sm')}羁绊 ${me.intimacy}</span>`}
-          <span class="top-chip gold">¥${me.nextAllowance}</span>
+          <span class="top-chip gold" title="${me.currentAllowance ? `下月预计 ¥${me.nextAllowance}` : '按本月当前羁绊与无投诉奖估算'}">${me.currentAllowance ? `${me.currentAllowance.isPrevMonth === false ? Number(String(me.currentAllowance.monthKey || '').split('-')[1]) + '月' : '本月'} ¥${me.currentAllowance.allowanceYuan}` : `预计 ¥${me.nextAllowance}`}</span>
         </div>
       </div>
       <div class="topbar-tools">
@@ -902,11 +941,11 @@ function openGuide() {
   openModal(`<h3>📖 灵汐大陆玩法</h3>
     <div class="okbox">在这里，你的每一个好习惯都会变成心光，帮助灵伴穿越大陆、点亮星图。想重看序章，可以在这里重新打开。</div>
     <button class="btn sm ghost" onclick="openPrologue()">重看灵汐大陆序章</button>
-    <div class="lead">你的灵伴靠「心光」长大（升级→进化→觉醒），家里的「羁绊」是零花钱货币（1分=1元）。两个值都只来自真实的好习惯！</div>
+    <div class="lead">你的灵伴靠「心光」长大（升级→进化→觉醒），家里的「羁绊」会在月底按规则结成下月零花钱${me && me.pointsToYuan && me.pointsToYuan !== 1 ? `（1分=${me.pointsToYuan}元）` : '（1分=1元）'}。两个值都只来自真实的好习惯！</div>
     <div class="item"><div class="t"><div class="n">🐾 灵伴页</div><div class="s">每天 ${r.feed !== undefined ? r.feed : 1} 分投喂（作业完成才算喂饭）、看五维属性、自由加点、改名字</div></div></div>
     <div class="item"><div class="t"><div class="n">📝 申报页</div><div class="s">考试≥${me.rules.examMin ?? 80} +${r.exam !== undefined ? r.exam : 50} · 默写/出门测≥${me.rules.quizMin ?? 80}% +${r.quiz !== undefined ? r.quiz : 10} · 自豪的事每周1次 +${r.pride !== undefined ? r.pride : 10}（家长审核后到账）</div></div></div>
     <div class="item"><div class="t"><div class="n">⚔️ 对战页</div><div class="s">打 Boss / 兄妹切磋 / 好友对战，赢心光不花羁绊（每天限 ${me ? me.battleDailyLimit : 5} 场）；输了对战也不扣羁绊</div></div></div>
-    <div class="item"><div class="t"><div class="n">🎁 兑换页</div><div class="s">用羁绊换奖励；现金直接锁进下月零花钱，其他奖励家长核销后生效</div></div></div>
+    <div class="item"><div class="t"><div class="n">🎁 兑换页</div><div class="s">用羁绊换奖励；急用现金可本月提前支取（有折损），所有奖励均由家长发放核销</div></div></div>
     <div class="item"><div class="t"><div class="n">📖 图鉴页</div><div class="s">兄弟姐妹榜 + 历届毕业灵伴</div></div></div>
     <div class="warnbox">⚠️ 每月 1 号羁绊重置为初始值（上月浊气未侵扰，守护人会给你清风奖 +${r.noComplaint !== undefined ? r.noComplaint : 100}）；若被浊气侵扰，羁绊会暂时减弱 −${r.complaint !== undefined ? r.complaint : 50}（守护人可撤销退分）。默认温和模式：3 天不投喂只提醒，不扣分也不休眠；守护人开启严格模式后才会有休眠茧，唤醒一律免费、不扣羁绊也不降级。</div>
     <div class="muted-line">学期结束时灵伴毕业进图鉴，下学期重挑新伙伴。连续觉醒还能解锁隐藏神宠 S/SS！</div>
@@ -1924,12 +1963,18 @@ function childShopTab() {
   const rewards = me.rewards || [];
   const redemptions = me.redemptions || [];
   const rewardOrb = t => t === 'cash' ? `<div class="row-orb gold">${ic('wallet', 'sm')}</div>` : t === 'ticket' ? `<div class="row-orb teal">${ic('gift', 'sm')}</div>` : `<div class="row-orb">${ic('sparkles', 'sm')}</div>`;
-  const typeLabel = t => t === 'cash' ? '现金 · 锁下月零花钱' : t === 'ticket' ? '券 / 特权' : '实物';
+  const typeLabel = r => {
+    if (r.type === 'cash') {
+      const info = cashRewardInfo(r, me.pointsToYuan);
+      return `本月提前支取 ¥${info.cashYuan}${info.fee > 0 ? `（折损 ${info.fee}）` : ''}`;
+    }
+    return r.type === 'ticket' ? '券 / 特权' : '实物';
+  };
   return `
     <div class="balance-hero">
       <div class="balance-kicker">许愿池 · 可用羁绊</div>
       <div class="balance-num">${me.intimacy}<span>分</span></div>
-      <div class="balance-sub">现金奖励锁进下月零花钱，券与实物由守护人兑现</div>
+      <div class="balance-sub">耐心留到月底结算更划算；急用现金可提前支取，由守护人发放核销</div>
     </div>
     ${sharedGoalCardHtml(me.sharedGoal, 'child')}
     <div class="section-flat">
@@ -1940,12 +1985,13 @@ function childShopTab() {
       ${rewards.length ? rewards.map(r => {
         const pinned = me.pinnedRewardId === r.id;
         const gap = Math.max(0, r.cost - me.intimacy);
+        const cashSub = r.type === 'cash' ? typeLabel(r) : '';
         return `
         <div class="action-row">
           ${rewardOrb(r.type)}
           <div class="t">
             <div class="n">${esc(r.name)}</div>
-            <div class="s">${esc(r.desc || typeLabel(r.type))}</div>
+            <div class="s">${r.type === 'cash' ? `${cashSub}${r.desc ? ' · ' + esc(r.desc) : ''}` : esc(r.desc || typeLabel(r))}</div>
             <div class="reward-meta-row">
               <span class="reward-gap${gap === 0 ? ' ready' : ''}">${gap === 0 ? '已攒够' : `还差 ${gap} 分`}</span>
               <button type="button" class="pin-btn${pinned ? ' on' : ''}" onclick="pinGoal('${r.id}')">${ic('star', 'sm')}<span>${pinned ? '目标中' : '设为目标'}</span></button>
@@ -1962,13 +2008,16 @@ function childShopTab() {
       </div>
       ${redemptions.length ? redemptions.map(r => {
         const st = r.status || (r.fulfilled ? 'fulfilled' : 'held');
+        const cashNote = r.type === 'cash'
+          ? (typeof r.cashAmount === 'number' && r.cashAmount > 0 ? ` · 本月提前支取 ¥${r.cashAmount}` : ' · 历史现金兑现')
+          : '';
         return `
         <div class="action-row ledger-line">
           <div class="t">
             <div class="n">${esc(r.name)}</div>
-            <div class="s">${fmt(r.ts)}${r.type === 'cash' ? ' · 已锁进下月零花钱' : ''}</div>
+            <div class="s">${fmt(r.ts)}${cashNote}</div>
           </div>
-          ${st === 'fulfilled' ? '<span class="badge g">' + (r.type === 'cash' ? '已锁定' : '已核销') + '</span>'
+          ${st === 'fulfilled' ? '<span class="badge g">已核销</span>'
             : st === 'requested' ? '<span class="badge a">等待确认</span>'
             : `<button class="btn sm ok" onclick="requestRedeem('${r.id}')">申请核销</button>`}
         </div>`;
@@ -1981,9 +2030,19 @@ async function requestRedeem(id) {
   me = r.state; toast('已申请核销，家长确认后就能用啦'); renderChild();
 }
 async function doRedeem(id) {
-  const r = await api('/api/redeem', { rewardId: id });
-  if (r.error) return toast(r.error, true);
-  me = r.state; burstStars(16); Sfx.coin(); toast('兑换成功！等家长发放～'); renderChild();
+  const rw = (me.rewards || []).find(x => x.id === id);
+  const runRedeem = async () => {
+    const r = await api('/api/redeem', { rewardId: id });
+    if (r.error) return toast(r.error, true);
+    me = r.state; burstStars(16); Sfx.coin(); toast('兑换成功！等家长发放～'); renderChild();
+  };
+  if (rw && rw.type === 'cash') {
+    const info = cashRewardInfo(rw, me.pointsToYuan);
+    const feeTip = info.fee > 0 ? `（比等月底结算 ¥${info.settleYuan} 少 ¥${info.fee}）` : '';
+    askConfirm(`确认本月提前支取「${rw.name}」？\n将扣除 ${info.cost} 羁绊，本月到手 ¥${info.cashYuan}${feeTip}，申请核销后由守护人发放。`, runRedeem, '💰 提前支取确认');
+    return;
+  }
+  runRedeem();
 }
 
 // —— 图鉴 Tab ————————————————————————————————
@@ -2205,11 +2264,14 @@ function parentOverview() {
       </div>
       <div class="stat-strip">
         <div class="st"><div class="v">${c.intimacy}</div><div class="k">月度羁绊</div></div>
-        <div class="st"><div class="v">¥${c.nextAllowance}</div><div class="k">下月零花钱</div></div>
+        <div class="st"><div class="v">${c.currentAllowance ? `¥${c.currentAllowance.allowanceYuan}` : '—'}</div><div class="k">${allowanceMonthLabel(c.currentAllowance)}</div></div>
         <div class="st"><div class="v">${c.feedStreak}</div><div class="k">连续投喂</div></div>
         <div class="st"><div class="v">${c.devices || 0}</div><div class="k">绑定设备</div></div>
       </div>
-      <div class="kid-allowance-note">零花钱构成：基础 ¥${c.allowanceBase}${c.allowanceLocked ? ` + 锁定 ¥${c.allowanceLocked.amount}` : ''}</div>
+      ${(() => {
+        const lines = formatAllowanceLine(c.allowanceSummary || { current: c.currentAllowance || null, next: { monthKey: '', intimacy: c.intimacy, noComplaintBonus: 0, complained: false, baseAllowance: c.allowanceBase || 0, pointsToYuan: c.pointsToYuan || 1, allowanceYuan: c.nextAllowance || 0 } });
+        return `<div class="kid-allowance-note"><div>${lines.cur}</div><div class="an-sub">${lines.next}</div></div>`;
+      })()}
       ${adventureSummary}
       ${c.pausedDays >= 7 ? `<div class="warnbox mt8">暂停计已开启 ${c.pausedDays} 天，孩子恢复后记得关闭。</div>` : ''}
       ${pendingApp ? `
@@ -2399,9 +2461,15 @@ async function doComplaint(childId) {
   fam = r.family; closeModal(); toast('已录入 −' + $('#cm_d').value + ' 羁绊'); renderParent();
 }
 function curMonthKey() { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); }
+function localMonthKeyOf(ts) {
+  if (!ts) return '';
+  const d = new Date(ts);
+  if (isNaN(d.getTime())) return String(ts).slice(0, 7);
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+}
 function activeComplaintCount(c) {
   const mk = curMonthKey();
-  return (c.complaints || []).filter(x => x.status === 'active' && x.ts && x.ts.startsWith(mk)).length;
+  return (c.complaints || []).filter(x => x.status === 'active' && (x.monthKey || localMonthKeyOf(x.ts)) === mk).length;
 }
 function complaintRecords(c) {
   const list = (c.complaints || []).slice().reverse().slice(0, 10);
@@ -2498,44 +2566,84 @@ function parentRewards() {
         ${fulfillItems.length ? `<span class="head-count">${fulfillItems.length} 项</span>` : ''}
       </div>
       <div class="muted-line" style="margin-bottom:6px">「申请核销中」是孩子主动要用的，优先处理；也可直接主动核销。</div>
-      ${fulfillItems.length ? fulfillItems.map(({ c, r }) => `
+      ${fulfillItems.length ? fulfillItems.map(({ c, r }) => {
+        const cashLine = r.type === 'cash'
+          ? (typeof r.cashAmount === 'number' && r.cashAmount > 0 ? ` · 本月提前支取，请发 ¥${r.cashAmount}（已扣 ${r.cost} 羁绊）` : ` · 历史现金记录（未存实发金额，如已发放请直接点已发放）`)
+          : '';
+        return `
         <div class="action-row">
           <div class="t">
             <div class="n">${esc(c.name)} · ${esc(r.name)}${r.status === 'requested' ? ' <span class="badge a">申请中</span>' : ''}</div>
-            <div class="s">${fmt(r.ts)}${r.type === 'cash' ? ' · 已锁进下月零花钱' : ''}</div>
+            <div class="s">${fmt(r.ts)}${cashLine}</div>
           </div>
           <button class="btn sm ok" onclick="fulfill('${r.id}')">已发放</button>
-        </div>`).join('') : `<div class="empty-calm">${ic('check', 'sm')}<span>没有待发放的奖励。</span></div>`}
+        </div>`;
+      }).join('') : `<div class="empty-calm">${ic('check', 'sm')}<span>没有待发放的奖励。</span></div>`}
     </div>
     <div class="section-flat mt16">
       <div class="section-head-row">
         <h3 class="section-heading"><span class="h3-ic">${ic('gift')}奖励目录</span></h3>
         <button class="btn sm ghost" onclick="editReward(null)">${ic('plus', 'sm')}<span>新增</span></button>
       </div>
-      ${rewards.map(r => `
+      ${rewards.map(r => {
+        const info = r.type === 'cash' ? cashRewardInfo(r, fam.config && fam.config.pointsToYuan) : null;
+        const costTxt = info ? `扣 ${info.cost} 分 → 发 ¥${info.cashYuan}${info.fee > 0 ? `（折损 ${info.fee}）` : ''}` : `${r.cost} 分`;
+        return `
         <div class="action-row">
           <div class="row-orb ${r.type === 'cash' ? 'gold' : r.type === 'ticket' ? 'teal' : ''}">${ic(r.type === 'cash' ? 'wallet' : r.type === 'ticket' ? 'gift' : 'sparkles', 'sm')}</div>
           <div class="t">
-            <div class="n">${esc(r.name)} <span class="badge">${r.type === 'cash' ? '现金' : r.type === 'ticket' ? '券' : '实物'}</span></div>
-            <div class="s">${r.cost} 分${r.desc ? ' · ' + esc(r.desc) : ''}</div>
+            <div class="n">${esc(r.name)} <span class="badge">${r.type === 'cash' ? '提前支取' : r.type === 'ticket' ? '券' : '实物'}</span></div>
+            <div class="s">${costTxt}${r.desc ? ' · ' + esc(r.desc) : ''}</div>
           </div>
           <button class="btn sm ghost" onclick="editReward('${r.id}')">改</button>
-        </div>`).join('') || '<div class="muted-line">还没有奖励，点击右上角新增。</div>'}
+        </div>`;
+      }).join('') || '<div class="muted-line">还没有奖励，点击右上角新增。</div>'}
     </div>`;
+}
+function syncRewardCashBox() {
+  const t = $('#rw_t'), box = $('#rw_cash_box'), tip = $('#rw_cash_tip');
+  if (!t || !box) return;
+  const isCash = t.value === 'cash';
+  box.classList.toggle('hidden', !isCash);
+  if (isCash && tip) {
+    const cost = Math.max(0, Number($('#rw_c').value) || 0);
+    const rate = Math.max(0.1, Number(fam && fam.config && fam.config.pointsToYuan) || 1);
+    const settleYuan = Math.round(cost * rate * 100) / 100;
+    const cash = Number($('#rw_cash').value);
+    if (cash > 0 && cash <= settleYuan) {
+      const fee = Math.round((settleYuan - cash) * 100) / 100;
+      tip.textContent = fee > 0 ? `提前支取折损：¥${fee}（孩子扣 ${cost} 分，本月拿 ¥${cash}；等月底结算可拿 ¥${settleYuan}）` : `当前无提前支取折损（与月底等值金额 ¥${settleYuan} 相同）`;
+    } else if (cash > settleYuan) {
+      tip.textContent = `实际到手现金不能大于月底等值金额 ¥${settleYuan}`;
+    } else {
+      tip.textContent = `请填写大于 0 且不超过 ¥${settleYuan} 的到手金额`;
+    }
+  }
 }
 function editReward(id) {
   const r = id ? fam.rewards.find(x => x.id === id) : null;
+  const rate = Math.max(0.1, Number(fam && fam.config && fam.config.pointsToYuan) || 1);
+  const initCost = r ? r.cost : 50;
+  const initSettle = Math.round(initCost * rate * 100) / 100;
+  const initCash = r && r.type === 'cash' ? cashRewardInfo(r, rate).cashYuan : Math.max(1, Math.round(initSettle * 0.8));
   openModal(`<h3>${r ? '编辑' : '新增'}奖励</h3>
-    <label>名称</label><input id="rw_n" value="${r ? esc(r.name) : ''}" placeholder="例如 周末游乐园">
-    <label>所需羁绊（现金类 1分=1元）</label><input id="rw_c" type="number" value="${r ? r.cost : 50}">
-    <label>类型</label><select id="rw_t"><option value="ticket" ${r && r.type === 'ticket' ? 'selected' : ''}>券/特权</option><option value="cash" ${r && r.type === 'cash' ? 'selected' : ''}>现金（锁下月零花钱）</option><option value="thing" ${r && r.type === 'thing' ? 'selected' : ''}>实物</option></select>
+    <label>名称</label><input id="rw_n" value="${r ? esc(r.name) : ''}" placeholder="例如 提前支取现金 ¥100">
+    <label>消耗羁绊</label><input id="rw_c" type="number" min="1" value="${initCost}" oninput="syncRewardCashBox()">
+    <label>类型</label><select id="rw_t" onchange="syncRewardCashBox()"><option value="ticket" ${r && r.type === 'ticket' ? 'selected' : ''}>券/特权</option><option value="cash" ${r && r.type === 'cash' ? 'selected' : ''}>现金（本月提前支取）</option><option value="thing" ${r && r.type === 'thing' ? 'selected' : ''}>实物</option></select>
+    <div id="rw_cash_box" class="${r && r.type === 'cash' ? '' : 'hidden'}">
+      <label>实际到手现金（元，本月发放）</label><input id="rw_cash" type="number" step="0.01" min="0.01" value="${initCash}" oninput="syncRewardCashBox()">
+      <div class="muted-line" id="rw_cash_tip" style="margin-top:4px"></div>
+    </div>
     <label>说明</label><input id="rw_d" value="${r ? esc(r.desc || '') : ''}">
     <button class="btn" onclick="saveReward('${id || ''}')">保存</button>
     ${r ? `<button class="btn bad" onclick="delReward('${r.id}')">删除该奖励</button>` : ''}
     <button class="btn ghost" onclick="closeModal()">取消</button>`);
+  syncRewardCashBox();
 }
 async function saveReward(id) {
-  const p = { name: $('#rw_n').value, cost: +$('#rw_c').value, type: $('#rw_t').value, desc: $('#rw_d').value };
+  const type = $('#rw_t').value;
+  const p = { name: $('#rw_n').value, cost: +$('#rw_c').value, type, desc: $('#rw_d').value };
+  if (type === 'cash') p.cashAmount = +$('#rw_cash').value;
   if (id) p.id = id;
   const r = await api('/api/reward', p);
   if (r.error) return toast(r.error, true);
@@ -2562,7 +2670,7 @@ function parentLedger() {
     </div>
     <div class="muted-line" style="margin-bottom:8px">每笔留痕，当月可撤销（反向调分并留对冲记录；灵伴成长点不回收）。系统结算与跨月账目不可撤销。</div>
     ${(fam.ledger || []).slice(0, 100).map(l => {
-      const canUndo = !l.reversed && !l.noUndo && l.by !== 'system' && l.ts && l.ts.startsWith(mk) && l.childName;
+      const canUndo = !l.reversed && !l.noUndo && l.by !== 'system' && localMonthKeyOf(l.ts) === mk && l.childName;
       const cls = l.delta > 0 ? 'pos' : l.delta < 0 ? 'neg' : 'zero';
       return `
       <div class="action-row ledger-line">

@@ -25,7 +25,7 @@ const PUBLIC_DIR = path.join(__dirname, 'public');
 const PHOTO_DIR = path.join(__dirname, 'data', 'photos');
 
 // v7: 手机端检测升级 —— 云端最新 APK 版本（每次发新 APK 时同步更新这三项；apkUrl 指向云端静态文件）
-const APP_VERSION = { versionCode: 13, versionName: 'v13.6', apkUrl: '/apk/habitpet-latest.apk' };   // v13.6：全家族30张无水印立绘+星海绘本风重构+6章42天故事+30日热力/目标钉选/回归彩蛋/家庭共愿
+const APP_VERSION = { versionCode: 14, versionName: 'v13.7', apkUrl: '/apk/habitpet-latest.apk' };   // v13.7：月结零花钱口径统一 + 现金奖励改为本月提前支取 + 跨月/离线/实扣/双退分全链路修复（同步重打 v13.7 APK）
 // ⚠️ v12.4.1 服务端热修（2026-11-02）：高等级对战胜利心光保底 1 点（原 Math.round(2×0.2)=0 → Lv14+ 全 +0）。
 //    纯服务端改动，APK 无需重发，故 versionCode 保持 10 不动——绝不能单方面抬高，否则客户端会提示更新却无包可下。
 
@@ -69,6 +69,7 @@ function ledger(family, child, delta, reason, by, xp, opts) {
     after: child ? child.intimacy : null   // v7: 变动后羁绊结余（对账用；调用处均先改分后记账）
   };
   if (opts && opts.noUndo) row.noUndo = true;
+  if (opts && typeof opts.actualDelta === 'number') row.actualDelta = opts.actualDelta;
   family.ledger.unshift(row);
   if (family.ledger.length > 2000) family.ledger.length = 2000;
 }
@@ -268,10 +269,18 @@ function childMe(family, child) {
     holidayMode: family.config.holidayMode,
     absenceMode: family.config.absenceMode === 'strict' ? 'strict' : 'mercy',
     paused: !!child.pausedAt, pausedDays,
-    allowanceBase: family.config.baseAllowance,
-    initialIntimacy: family.config.initialIntimacy,
-    allowanceLocked: child.allowanceLocked,
-    nextAllowance: family.config.baseAllowance + (child.allowanceLocked ? child.allowanceLocked.amount : 0),
+    ...(() => {
+      const av = engine.allowanceView(family, child, now);
+      return {
+        allowanceBase: av.next.baseAllowance,
+        pointsToYuan: av.next.pointsToYuan,
+        initialIntimacy: family.config.initialIntimacy,
+        allowanceLocked: child.allowanceLocked,   // 仅保留历史字段，不计入任何零花钱金额
+        allowanceSummary: av,
+        currentAllowance: av.current,
+        nextAllowance: av.next.allowanceYuan
+      };
+    })(),
     pending: child.pending, redemptions: child.redemptions.slice(0, 50), pokedex: child.pokedex,
     milestone: child.milestone, complaints: child.complaints,
     rules: child.rules || family.rules,
@@ -459,6 +468,8 @@ const routes = {
   },
   async feed(sess) {
     const f = store.familyById(sess.familyId); const c = ensureChild(f, sess.childId);
+    if (!c) return { code: 404, body: { error: '孩子不存在' } };
+    engine.ensureMonth(f, c);
     if (!c.pet) return { code: 400, body: { error: '先选一只灵伴吧！' } };
     if (c.fainted) return { code: 400, body: { error: '灵伴在休眠茧里，先唤醒再投喂' } };
     if (c.pausedAt) return { code: 400, body: { error: '暂停计期间休息养病，不扣分不计连击' } };
@@ -479,14 +490,14 @@ const routes = {
       c.lastComebackGap = comebackGap;
       comebackEvent = { gapDays: comebackGap, count: c.comebackCount };
     }
-    engine.addIntimacy(c, pts); engine.addXP(c, pts); engine.noteWeekEarn(c, pts);
-    ledger(f, c, pts, `每日作业投喂（连续第${c.feedStreak}天）`, 'auto', pts);
+    const actFeed = engine.addIntimacy(c, pts); engine.addXP(c, pts); engine.noteWeekEarn(c, pts);
+    ledger(f, c, pts, `每日作业投喂（连续第${c.feedStreak}天）`, 'auto', pts, { actualDelta: actFeed });
     engine.markDailyQuest(f, c, 'feed');   // v9: 每日任务板
     let bonus = 0;
     if (c.feedStreak > 0 && c.feedStreak % 7 === 0) {
       bonus = (c.rules && c.rules.streak !== undefined) ? c.rules.streak : f.rules.streak;
-      engine.addIntimacy(c, bonus); engine.addXP(c, bonus); engine.noteWeekEarn(c, bonus);
-      ledger(f, c, bonus, `连续打卡 ${c.feedStreak} 天奖励`, 'auto', bonus);
+      const actBonus = engine.addIntimacy(c, bonus); engine.addXP(c, bonus); engine.noteWeekEarn(c, bonus);
+      ledger(f, c, bonus, `连续打卡 ${c.feedStreak} 天奖励`, 'auto', bonus, { actualDelta: actBonus });
     }
     const feedEvent = engine.rollFeedEvent(f, c);   // v5: 随机灵汐奇遇（心光雨等）
     const __st4 = childMe(f, c);
@@ -495,6 +506,8 @@ const routes = {
   },
   async submit(sess, p) {
     const f = store.familyById(sess.familyId); const c = ensureChild(f, sess.childId);
+    if (!c) return { code: 404, body: { error: '孩子不存在' } };
+    engine.ensureMonth(f, c);
     if (!c.pet) return { code: 400, body: { error: '先选一只灵伴吧！' } };
     if (c.pausedAt) return { code: 400, body: { error: '暂停计期间好好休息～' } };
     const exMin = (c.rules && c.rules.examMin !== undefined) ? c.rules.examMin : (f.rules.examMin !== undefined ? f.rules.examMin : 80);
@@ -523,19 +536,25 @@ const routes = {
   },
   async redeem(sess, p) {
     const f = store.familyById(sess.familyId); const c = ensureChild(f, sess.childId);
+    if (!c) return { code: 404, body: { error: '孩子不存在' } };
+    engine.ensureMonth(f, c);
     const r = f.rewards.find(x => x.id === p.rewardId);
     if (!r) return { code: 400, body: { error: '奖励不存在' } };
     if (c.intimacy < r.cost) return { code: 400, body: { error: `羁绊不够，还差 ${r.cost - c.intimacy} 分` } };
-    if (r.type === 'cash') {
-      const mk = engine.monthKey();
-      if (c.allowanceLocked && c.allowanceLocked.monthKey === mk) return { code: 400, body: { error: '本月已锁定过一次零花钱加成' } };
-      c.allowanceLocked = { amount: r.cost, monthKey: mk };
-    }
-    // 现金类一次性锁定下月零花钱，直接视为已核销（不走核销流程，防重复核销）
-    const status = r.type === 'cash' ? 'fulfilled' : 'held';
+    // v13.7: 现金类改为「本月提前支取」（扣羁绊、发折算现金、走核销流程，不再锁定下月零花钱）
+    const isCash = r.type === 'cash';
+    const rate = Math.max(0.1, Number(f.config && f.config.pointsToYuan) || 1);
+    const settleYuan = isCash ? engine.roundMoney(r.cost * rate) : 0;
+    const cashYuan = isCash
+      ? ((typeof r.cashAmount === 'number' && r.cashAmount > 0) ? Math.min(settleYuan, engine.roundMoney(r.cashAmount)) : settleYuan)
+      : undefined;
+    const fee = isCash ? engine.roundMoney(Math.max(0, settleYuan - cashYuan)) : 0;
     c.intimacy -= r.cost;
-    c.redemptions.unshift({ id: 'rd' + Date.now() + Math.floor(Math.random() * 100), name: r.name, cost: r.cost, type: r.type, ts: new Date().toISOString(), status, requestedAt: null, fulfilled: status === 'fulfilled' });
-    ledger(f, c, -r.cost, `兑换奖励：${r.name}${r.type === 'cash' ? '（锁定下月零花钱加成 ' + r.cost + ' 元）' : ''}`, 'child');
+    const rec = { id: 'rd' + Date.now() + Math.floor(Math.random() * 100), name: r.name, cost: r.cost, type: r.type, ts: new Date().toISOString(), status: 'held', requestedAt: null, fulfilled: false };
+    if (isCash) rec.cashAmount = cashYuan;
+    c.redemptions.unshift(rec);
+    // 兑换账目一律禁直接撤销（防“退回羁绊但待核销兑换/现金仍保留”导致双付）
+    ledger(f, c, -r.cost, `兑换奖励：${r.name}${isCash ? `（本月提前支取 ¥${cashYuan}，扣 ${r.cost} 羁绊${fee > 0 ? `，折损 ${fee}` : ''}）` : ''}`, 'child', 0, { noUndo: true });
     const __st6 = childMe(f, c);
     store.save();
     return { code: 200, body: { ok: true, state: __st6 } };
@@ -879,10 +898,11 @@ const routes = {
       if (!ev) continue;
       if (ev.status !== 'pending') return { code: 409, body: { error: '该申报已经审核过了' } };
       if (p.decision === 'approve') {
+        engine.ensureMonth(f, c);
         if (!engine.canEarnWeek(c, f.config.weeklyCap, ev.points)) return { code: 400, body: { error: `${c.name} 本周加分已达上限` } };
-        engine.addIntimacy(c, ev.points); engine.addXP(c, ev.points); engine.noteWeekEarn(c, ev.points);
+        const act = engine.addIntimacy(c, ev.points); engine.addXP(c, ev.points); engine.noteWeekEarn(c, ev.points);
         ev.status = 'approved';
-        ledger(f, c, ev.points, `${ev.label}${ev.note ? '：' + ev.note : ''}`, 'parent', ev.points);
+        ledger(f, c, ev.points, `${ev.label}${ev.note ? '：' + ev.note : ''}`, 'parent', ev.points, { actualDelta: act });
       } else {
         ev.status = 'rejected'; ev.reason = String(p.reason || '').slice(0, 100);
         if (ev.type === 'pride' || ev.type === 'holiday') c.prideWeekKey = ''; // 驳回可本周重提
@@ -897,6 +917,7 @@ const routes = {
   async manual(sess, p) {
     const f = store.familyById(sess.familyId); const c = ensureChild(f, p.childId);
     if (!c) return { code: 400, body: { error: '孩子不存在' } };
+    engine.ensureMonth(f, c);
     // 自定义快捷规则：直接取规则自带分值（可正可负）；v4: 优先该孩子的自定义项
     if (p.ruleId) {
       const rule = (c.customRules && c.customRules.find(r => r.id === p.ruleId)) || (f.customRules || []).find(r => r.id === p.ruleId);
@@ -911,14 +932,15 @@ const routes = {
       engine.addXP(c, d); engine.noteWeekEarn(c, d);
     }
     if (d < 0 && c.pausedAt) return { code: 400, body: { error: '暂停计期间不扣分' } };
-    engine.addIntimacy(c, d);
-    ledger(f, c, d, `家长手动：${String(p.reason || '无说明').slice(0, 100)}`, 'parent', d > 0 ? d : 0);
+    const act = engine.addIntimacy(c, d);
+    ledger(f, c, d, `家长手动：${String(p.reason || '无说明').slice(0, 100)}`, 'parent', d > 0 ? d : 0, { actualDelta: act });
     const __fv4 = familyView(f); store.save(); return { code: 200, body: { ok: true, family: __fv4 } };
   },
   // —— 投诉记录（v3：数组化，可增删改查，次数不限；v4：支持"其他"来源+自定义扣分）——
   async complaint(sess, p) {
     const f = store.familyById(sess.familyId); const c = ensureChild(f, p.childId);
     if (!c) return { code: 400, body: { error: '孩子不存在' } };
+    engine.ensureMonth(f, c);
     if (c.pausedAt) return { code: 400, body: { error: '暂停计期间不扣分' } };
     const srcMap = { teacher: '老师', grandparent: '爷爷奶奶' };
     const src = srcMap[p.source] ? p.source : 'other';
@@ -927,27 +949,48 @@ const routes = {
     const defaultDelta = (c.rules && c.rules.complaint !== undefined) ? c.rules.complaint : f.rules.complaint;
     const delta = p.delta !== undefined ? Math.min(200, Math.max(1, Math.round(Number(p.delta) || 0))) : defaultDelta;
     const reason = String(p.reason || '').slice(0, 100);
-    const rec = { id: store.newId('cp'), src, srcName: src === 'other' ? srcName : undefined, reason, delta, ts: new Date().toISOString(), monthKey: engine.monthKey(), status: 'active' };
+    const curMk = engine.monthKey();
+    const act = engine.addIntimacy(c, -delta);
+    const actualDelta = Math.abs(act);   // 记录触底后的实际扣分，取消/删除/编辑时精准退回防白赚
+    const rec = { id: store.newId('cp'), src, srcName: src === 'other' ? srcName : undefined, reason, delta, actualDelta, ts: new Date().toISOString(), monthKey: curMk, status: 'active' };
     if (!Array.isArray(c.complaints)) c.complaints = [];
     c.complaints.push(rec);
-    engine.addIntimacy(c, -delta);
-    ledger(f, c, -delta, `${srcName}投诉${reason ? '：' + reason : ''}`, 'parent');
+    const earlySettled = Array.isArray(c.monthlyReports) && c.monthlyReports.some(r => r && r.monthKey === curMk);
+    ledger(f, c, -delta, `${srcName}投诉${reason ? '：' + reason : ''}${actualDelta < delta ? `（余额触底实扣 ${actualDelta}）` : ''}${earlySettled ? '（本月已提前结算，跨月将顺延计入下月）' : ''}`, 'parent', 0, { actualDelta: act, noUndo: true });
     const __fv5 = familyView(f); store.save(); return { code: 200, body: { ok: true, complaintId: rec.id, family: __fv5 } };
   },
   async complaintEdit(sess, p) {
     const f = store.familyById(sess.familyId); const c = ensureChild(f, p.childId);
     if (!c) return { code: 400, body: { error: '孩子不存在' } };
+    engine.ensureMonth(f, c);
     const rec = (c.complaints || []).find(x => x.id === p.recId);
     if (!rec) return { code: 404, body: { error: '投诉记录不存在' } };
+    if (rec.status !== 'active') return { code: 400, body: { error: '该投诉已取消或已归档，不可修改' } };
     const oldDelta = rec.delta;
+    const oldActual = typeof rec.actualDelta === 'number' ? Math.max(0, rec.actualDelta) : oldDelta;
+    const nextDelta = p.delta !== undefined ? Math.min(200, Math.max(0, Math.round(Number(p.delta) || 0))) : oldDelta;
+    if (nextDelta !== oldDelta && nextDelta > oldActual && c.pausedAt) {
+      return { code: 400, body: { error: '暂停计期间不扣分' } };
+    }
     if (p.src === 'teacher' || p.src === 'grandparent' || p.src === 'other') rec.src = p.src;
     if (p.srcName !== undefined) rec.srcName = String(p.srcName).trim().slice(0, 10) || '其他';
     if (p.reason !== undefined) rec.reason = String(p.reason).slice(0, 100);
-    if (p.delta !== undefined) rec.delta = Math.min(200, Math.max(0, Math.round(Number(p.delta) || 0)));
-    const diff = oldDelta - rec.delta;   // 正数=少扣了要补回给孩子
-    if (diff !== 0 && rec.status === 'active') {
-      engine.addIntimacy(c, diff);
-      ledger(f, c, diff, `调整${complaintSrcName(rec)}投诉扣分（${oldDelta}→${rec.delta}）`, 'parent');
+    rec.delta = nextDelta;
+    // 仅在名义扣分确实发生变化时才补/退差额（避免历史触底记录仅改错别字/来源时误扣孩子新攒的分数）
+    if (rec.delta !== oldDelta) {
+      let act = 0;
+      if (rec.delta <= oldActual) {
+        const refund = oldActual - rec.delta;
+        if (refund > 0) act = engine.addIntimacy(c, refund, { raw: true });
+        rec.actualDelta = rec.delta;
+      } else {
+        const extra = rec.delta - oldActual;
+        act = engine.addIntimacy(c, -extra, { raw: true });
+        rec.actualDelta = oldActual + Math.abs(act);
+      }
+      if (act !== 0) {
+        ledger(f, c, act, `调整${complaintSrcName(rec)}投诉扣分（${oldDelta}→${rec.delta}）`, 'parent', 0, { actualDelta: act, noUndo: true });
+      }
     }
     const __fv6 = familyView(f); store.save(); return { code: 200, body: { ok: true, family: __fv6 } };
   },
@@ -955,12 +998,14 @@ const routes = {
   async complaintCancel(sess, p) {
     const f = store.familyById(sess.familyId); const c = ensureChild(f, p.childId);
     if (!c) return { code: 400, body: { error: '孩子不存在' } };
+    engine.ensureMonth(f, c);
     const rec = (c.complaints || []).find(x => x.id === p.recId);
     if (!rec) return { code: 404, body: { error: '投诉记录不存在' } };
     if (rec.status !== 'active') return { code: 400, body: { error: '该投诉已取消或已归档' } };
     rec.status = 'cancelled'; rec.cancelledAt = new Date().toISOString();
-    engine.addIntimacy(c, rec.delta);
-    ledger(f, c, rec.delta, `取消${complaintSrcName(rec)}投诉，退回扣分${rec.reason ? '：' + rec.reason : ''}`, 'parent');
+    const refund = typeof rec.actualDelta === 'number' ? Math.max(0, rec.actualDelta) : rec.delta;
+    if (refund > 0) engine.addIntimacy(c, refund, { raw: true });   // 原路退回实扣，不走正向倍率
+    ledger(f, c, refund, `取消${complaintSrcName(rec)}投诉，退回扣分${rec.reason ? '：' + rec.reason : ''}`, 'parent', 0, { actualDelta: refund, noUndo: true });
     const __fv7 = familyView(f); store.save(); return { code: 200, body: { ok: true, family: __fv7 } };
   },
   // 删除：彻底抹掉 + 退分（敏感操作，需 PIN）
@@ -969,13 +1014,15 @@ const routes = {
     const bad = requirePin(f, p); if (bad) return bad;
     const c = ensureChild(f, p.childId);
     if (!c) return { code: 400, body: { error: '孩子不存在' } };
+    engine.ensureMonth(f, c);
     const idx = (c.complaints || []).findIndex(x => x.id === p.recId);
     if (idx < 0) return { code: 404, body: { error: '投诉记录不存在' } };
     const rec = c.complaints[idx];
     c.complaints.splice(idx, 1);
     if (rec.status === 'active') {
-      engine.addIntimacy(c, rec.delta);
-      ledger(f, c, rec.delta, `删除${complaintSrcName(rec)}投诉记录，退回扣分`, 'parent');
+      const refund = typeof rec.actualDelta === 'number' ? Math.max(0, rec.actualDelta) : rec.delta;
+      if (refund > 0) engine.addIntimacy(c, refund, { raw: true });   // 原路退回实扣，不走正向倍率
+      ledger(f, c, refund, `删除${complaintSrcName(rec)}投诉记录，退回扣分`, 'parent', 0, { actualDelta: refund, noUndo: true });
     }
     const __fv8 = familyView(f); store.save(); return { code: 200, body: { ok: true, family: __fv8 } };
   },
@@ -1031,9 +1078,50 @@ const routes = {
       }
     } else if (p.id) {
       const r = f.rewards.find(x => x.id === p.id);
-      if (r) { r.name = String(p.name || r.name).slice(0, 30); r.cost = Math.max(1, Math.round(Number(p.cost) || r.cost)); r.desc = String(p.desc || '').slice(0, 60); r.type = ['cash', 'ticket', 'thing'].includes(p.type) ? p.type : r.type; }
+      if (r) {
+        const nextType = ['cash', 'ticket', 'thing'].includes(p.type) ? p.type : r.type;
+        const nextCost = Math.max(1, Math.round(Number(p.cost) || r.cost));
+        const rate = Math.max(0.1, Number(f.config && f.config.pointsToYuan) || 1);
+        const settleYuan = engine.roundMoney(nextCost * rate);
+        let nextCash;
+        if (nextType === 'cash') {
+          if (p.cashAmount !== undefined) {
+            if (p.cashAmount === null || p.cashAmount === '') return { code: 400, body: { error: '请填写有效的实际到手现金' } };
+            const val = engine.roundMoney(Number(p.cashAmount));
+            if (!(val > 0) || !Number.isFinite(val)) return { code: 400, body: { error: '实际到手现金必须大于 0' } };
+            if (val > settleYuan) return { code: 400, body: { error: `实际到手现金不能大于月底等值金额 ¥${settleYuan}` } };
+            nextCash = val;
+          } else if (typeof r.cashAmount === 'number' && r.cashAmount > 0) {
+            nextCash = Math.min(settleYuan, engine.roundMoney(r.cashAmount));
+          } else {
+            nextCash = settleYuan;
+          }
+        }
+        r.name = String(p.name || r.name).slice(0, 30);
+        r.cost = nextCost;
+        r.desc = String(p.desc || '').slice(0, 60);
+        r.type = nextType;
+        if (nextType === 'cash') r.cashAmount = nextCash;
+        else delete r.cashAmount;
+      }
     } else {
-      f.rewards.push({ id: 'r' + Date.now(), name: String(p.name || '新奖励').slice(0, 30), cost: Math.max(1, Math.round(Number(p.cost) || 10)), type: ['cash', 'ticket', 'thing'].includes(p.type) ? p.type : 'ticket', desc: String(p.desc || '').slice(0, 60) });
+      const nextType = ['cash', 'ticket', 'thing'].includes(p.type) ? p.type : 'ticket';
+      const nextCost = Math.max(1, Math.round(Number(p.cost) || 10));
+      const rate = Math.max(0.1, Number(f.config && f.config.pointsToYuan) || 1);
+      const settleYuan = engine.roundMoney(nextCost * rate);
+      const rw = { id: 'r' + Date.now(), name: String(p.name || '新奖励').slice(0, 30), cost: nextCost, type: nextType, desc: String(p.desc || '').slice(0, 60) };
+      if (nextType === 'cash') {
+        if (p.cashAmount !== undefined) {
+          if (p.cashAmount === null || p.cashAmount === '') return { code: 400, body: { error: '请填写有效的实际到手现金' } };
+          const val = engine.roundMoney(Number(p.cashAmount));
+          if (!(val > 0) || !Number.isFinite(val)) return { code: 400, body: { error: '实际到手现金必须大于 0' } };
+          if (val > settleYuan) return { code: 400, body: { error: `实际到手现金不能大于月底等值金额 ¥${settleYuan}` } };
+          rw.cashAmount = val;
+        } else {
+          rw.cashAmount = settleYuan;
+        }
+      }
+      f.rewards.push(rw);
     }
     const __fv11 = familyView(f); store.save(); return { code: 200, body: { ok: true, family: __fv11 } };
   },
@@ -1058,15 +1146,24 @@ const routes = {
     if (!e) return { code: 404, body: { error: '账目不存在' } };
     if (e.reversed) return { code: 400, body: { error: '该账目已撤销过' } };
     if (e.by === 'system') return { code: 400, body: { error: '系统结算账目不可撤销' } };
-    if (e.noUndo) return { code: 400, body: { error: '共愿投入请通过总览页「解散并退回」处理' } };
-    if (!e.ts || !e.ts.startsWith(engine.monthKey())) return { code: 400, body: { error: '仅可撤销当月账目' } };
+    if (e.noUndo) {
+      const msg = String(e.reason || '').includes('共愿')
+        ? '共愿投入请通过总览页「解散并退回」处理'
+        : String(e.reason || '').includes('投诉')
+          ? '投诉账目请通过操作页「投诉记录」的改/退分/删处理'
+          : '兑换账目不支持直接撤销（防退分后仍可核销双付），请通过核销或手动调分处理';
+      return { code: 400, body: { error: msg } };
+    }
+    if (!e.ts || isNaN(Date.parse(e.ts)) || engine.monthKey(new Date(e.ts)) !== engine.monthKey()) return { code: 400, body: { error: '仅可撤销当月账目' } };
     const c = e.childId ? ensureChild(f, e.childId) : null;
     if (!c) return { code: 400, body: { error: '该账目未关联孩子，无法撤销' } };
     if (e.delta < 0 && c.pausedAt) return { code: 400, body: { error: '暂停计期间不扣分，无法撤销该账目' } };
-    engine.addIntimacy(c, -e.delta);
+    // 按实际入账/实扣值原路回退，且撤销退回不走正向倍率加成，防触底或神兽觉醒倍率导致多退
+    const rawTarget = typeof e.actualDelta === 'number' ? -e.actualDelta : -e.delta;
+    const actUndo = rawTarget !== 0 ? engine.addIntimacy(c, rawTarget, { raw: true }) : 0;
     if (e.xp) engine.subXP(c, e.xp);   // 心光可回退；五维成长点不回收（UI 已注明）
     e.reversed = true;
-    ledger(f, c, -e.delta, `撤销：${e.reason}`, 'parent');
+    ledger(f, c, actUndo, `撤销：${e.reason}`, 'parent', 0, { actualDelta: actUndo });
     const __fv13 = familyView(f); store.save(); return { code: 200, body: { ok: true, family: __fv13 } };
   },
   // 解绑设备：吊销该孩子全部登录（换手机/丢手机）
@@ -1118,6 +1215,7 @@ const routes = {
   async sharedGoalContribute(sess, p) {
     const f = store.familyById(sess.familyId); const c = ensureChild(f, sess.childId);
     if (!c) return { code: 404, body: { error: '孩子不存在' } };
+    engine.ensureMonth(f, c);
     if (c.pausedAt) return { code: 400, body: { error: '暂停计期间好好休息～' } };
     const sg = f.sharedGoal;
     if (!sg || sg.status !== 'active') return { code: 400, body: { error: '当前没有进行中的家庭共愿' } };
@@ -1182,7 +1280,16 @@ const routes = {
   async settleMonth(sess, p) {
     const f = store.familyById(sess.familyId);
     const bad = requirePin(f, p); if (bad) return bad;
-    for (const c of Object.values(f.children)) { c.monthKey = null; engine.ensureMonth(f, c); }
+    const curMk = engine.monthKey();
+    let settledCount = 0;
+    for (const c of Object.values(f.children)) {
+      if (c.pausedAt) continue;
+      if (Array.isArray(c.monthlyReports) && c.monthlyReports.some(r => r && r.monthKey === curMk)) continue;
+      c.monthKey = null;
+      engine.ensureMonth(f, c);
+      settledCount++;
+    }
+    if (!settledCount) return { code: 400, body: { error: '本月已完成过结算，或孩子均处于暂停计状态' } };
     const __fv15 = familyView(f); store.save(); return { code: 200, body: { ok: true, family: __fv15 } };
   },
   async settleSemester(sess, p) {
@@ -1196,15 +1303,18 @@ const routes = {
     const mk = engine.monthKey();
     const lines = [`【${f.name}·月报 ${mk}】`];
     for (const c of Object.values(f.children)) {
-      const items = f.ledger.filter(l => l.childId === c.id && l.ts.startsWith(mk));
+      const items = f.ledger.filter(l => l.childId === c.id && l.ts && !isNaN(Date.parse(l.ts)) && engine.monthKey(new Date(l.ts)) === mk);
       const earned = items.filter(l => l.delta > 0).reduce((s, l) => s + l.delta, 0);
       const spent = items.filter(l => l.delta < 0).reduce((s, l) => s + l.delta, 0);
-      const complain = (Array.isArray(c.complaints) ? c.complaints : []).filter(x => x.status === 'active' && x.ts && x.ts.startsWith(mk)).length;
+      const complain = engine.activeComplaints(c, mk).length;
       lines.push(`\n${c.name}（${c.grade || '—'}）：`);
       lines.push(`· 当前羁绊 ${c.intimacy}（本月 +${earned} ${spent}）`);
       lines.push(`· 灵伴：${c.pet ? (speciesById(c.pet.speciesId)?.name || '?') + ' Lv' + c.level + '（' + engine.stageOf(c.level).name + '）' : '未选'}`);
       lines.push(`· 连续投喂 ${c.feedStreak} 天${complain ? `，本月投诉 ${complain} 次` : '，本月无投诉'}`);
-      lines.push(`· 图鉴收藏 ${c.pokedex.length} 只，下月零花钱预计 ${f.config.baseAllowance + (c.allowanceLocked ? c.allowanceLocked.amount : 0)} 元`);
+      const av = engine.allowanceView(f, c);
+      const curLine = av.current ? `本月零花钱 ${av.current.allowanceYuan} 元（${av.current.monthKey} 结算：基础 ${av.current.baseAllowance} + (结余 ${av.current.endIntimacy} + 无投诉 ${av.current.noComplaintBonus})×${av.current.pointsToYuan}）` : '本月零花钱待下月首次结算';
+      const nextLine = `下月预计 ${av.next.allowanceYuan} 元（基础 ${av.next.baseAllowance} + (羁绊 ${av.next.intimacy} + ${av.next.complained ? '有投诉无加成' : '无投诉 ' + av.next.noComplaintBonus})×${av.next.pointsToYuan}）`;
+      lines.push(`· 图鉴收藏 ${c.pokedex.length} 只；${curLine}；${nextLine}`);
     }
     lines.push(`\n生成时间：${new Date().toLocaleString('zh-CN')}`);
     return { code: 200, body: { ok: true, text: lines.join('\n') } };
@@ -1219,11 +1329,21 @@ const routes = {
       for (const c of Object.values(f.children)) engine.ensureMonth(f, c);   // 家长查看时先补跨月结算
       kids = p.childId ? [f.children[p.childId]].filter(Boolean) : Object.values(f.children);
     }
-    const out = kids.map(c => ({
-      childId: c.id, childName: c.name,
-      currentIntimacy: c.intimacy, currentMonth: engine.monthKey(),
-      reports: (c.monthlyReports || []).slice(0, 12)
-    }));
+    const out = kids.map(c => {
+      const av = engine.allowanceView(f, c);
+      return {
+        childId: c.id, childName: c.name,
+        currentIntimacy: c.intimacy, currentMonth: engine.monthKey(),
+        allowanceSummary: av,
+        reports: (c.monthlyReports || []).slice(0, 12).map(rp => {
+          const repBase = typeof rp.baseAllowance === 'number' ? engine.roundMoney(Math.max(0, rp.baseAllowance)) : av.next.baseAllowance;
+          const repRate = (typeof rp.pointsToYuan === 'number' && rp.pointsToYuan > 0) ? rp.pointsToYuan : av.next.pointsToYuan;
+          const repFinal = typeof rp.finalIntimacy === 'number' ? rp.finalIntimacy : ((Number(rp.endIntimacy) || 0) + (Number(rp.noComplaintBonus) || 0));
+          const repYuan = typeof rp.allowanceYuan === 'number' ? engine.roundMoney(rp.allowanceYuan) : engine.roundMoney(repBase + repFinal * repRate);
+          return { ...rp, baseAllowance: repBase, pointsToYuan: repRate, finalIntimacy: repFinal, allowanceYuan: repYuan };
+        })
+      };
+    });
     return { code: 200, body: { ok: true, children: out } };
   },
   async milestoneApprove(sess, p) {

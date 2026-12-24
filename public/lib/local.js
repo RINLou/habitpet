@@ -161,6 +161,7 @@
     var now = new Date();
     EN.ensureSemester(family);
     EN.ensureMonth(family, child, now);
+    var av = EN.allowanceView ? EN.allowanceView(family, child, now) : null;
     var pausedDays = child.pausedAt ? Math.floor((Date.now() - child.pausedAt) / 86400000) : 0;
     // v9: 每日任务板 + 兄妹动态（离线镜像，与服务端同源 engine/species）
     EN.ensureDailyQuests(child, now);
@@ -222,10 +223,13 @@
       holidayMode: family.config.holidayMode,
       absenceMode: family.config.absenceMode === 'strict' ? 'strict' : 'mercy',
       paused: !!child.pausedAt, pausedDays: pausedDays,
-      allowanceBase: family.config.baseAllowance,
+      allowanceBase: (function () { return av ? av.next.baseAllowance : family.config.baseAllowance; })(),
+      pointsToYuan: (function () { return av ? av.next.pointsToYuan : (family.config.pointsToYuan || 1); })(),
       initialIntimacy: family.config.initialIntimacy,
       allowanceLocked: child.allowanceLocked,
-      nextAllowance: family.config.baseAllowance + (child.allowanceLocked ? child.allowanceLocked.amount : 0),
+      allowanceSummary: av,
+      currentAllowance: av ? av.current : null,
+      nextAllowance: av ? av.next.allowanceYuan : family.config.baseAllowance,
       pending: child.pending, redemptions: child.redemptions.slice(0, 20), pokedex: child.pokedex,
       milestone: child.milestone, complaints: child.complaints,
       rules: child.rules || family.rules,
@@ -279,6 +283,7 @@
   // —— 本地 handler（与 server.js 逻辑一致）——
   var localHandlers = {
     '/api/feed': function (f, c) {
+      EN.ensureMonth(f, c);
       if (!c.pet) return err('先选一只灵伴吧！');
       if (c.fainted) return err('灵伴在休眠茧里，先唤醒再投喂');
       if (c.pausedAt) return err('暂停计期间休息养病，不扣分不计连击');
@@ -343,21 +348,6 @@
       if (r.error) return r;
       return { ok: true, state: childMe(f, c) };
     },
-    '/api/redeem': function (f, c, p) {
-      var r = f.rewards.find(function (x) { return x.id === p.rewardId; });
-      if (!r) return err('奖励不存在');
-      if (c.intimacy < r.cost) return err('羁绊不够，还差 ' + (r.cost - c.intimacy) + ' 分');
-      if (r.type === 'cash') {
-        var mk = EN.monthKey();
-        if (c.allowanceLocked && c.allowanceLocked.monthKey === mk) return err('本月已锁定过一次零花钱加成');
-        c.allowanceLocked = { amount: r.cost, monthKey: mk };
-      }
-      var status = r.type === 'cash' ? 'fulfilled' : 'held';
-      c.intimacy -= r.cost;
-      c.redemptions.unshift({ id: 'rd' + Date.now() + Math.floor(Math.random() * 100), name: r.name, cost: r.cost, type: r.type, ts: new Date().toISOString(), status: status, requestedAt: null, fulfilled: status === 'fulfilled' });
-      ledger(f, c, -r.cost, '兑换奖励：' + r.name + (r.type === 'cash' ? '（锁定下月零花钱加成 ' + r.cost + ' 元）' : ''), 'child');
-      return { ok: true, state: childMe(f, c) };
-    },
     '/api/goal/pin': function (f, c, p) {
       var rid = p && p.rewardId ? String(p.rewardId) : null;
       if (rid && !(f.rewards || []).some(function (r) { return r.id === rid; })) return err('奖励不存在或已下架');
@@ -365,8 +355,8 @@
       return { ok: true, pinnedRewardId: rid, state: childMe(f, c) };
     }
   };
-  // 这些操作重放云端是安全的（幂等由业务校验兜底）
-  var OPLOG_APIS = { '/api/feed': 1, '/api/pet/select': 1, '/api/pet/nickname': 1, '/api/pet/allocate': 1, '/api/pet/revive': 1, '/api/redeem': 1, '/api/goal/pin': 1 };
+  // 这些操作重放云端是安全的（幂等由业务校验兜底）；涉及真金白银的 /api/redeem 已强制直连云端强一致执行
+  var OPLOG_APIS = { '/api/feed': 1, '/api/pet/select': 1, '/api/pet/nickname': 1, '/api/pet/allocate': 1, '/api/pet/revive': 1, '/api/goal/pin': 1 };
   // 纯本地对战（不重放，结束时单独走 /api/battle/finish 结算）
   var BATTLE_APIS = { '/api/battle/start': 1, '/api/battle/move': 1, '/api/battle/state': 1 };
 
@@ -545,6 +535,7 @@
         S.family.sharedGoal = state.sharedGoal ? Object.assign({}, state.sharedGoal, { _fromView: true }) : null;
       }
       if (fc && 'pinnedRewardId' in state) fc.pinnedRewardId = state.pinnedRewardId;
+      if (fc && Array.isArray(state.redemptions)) fc.redemptions = state.redemptions;
     }
     schedulePull(800);   // 云端响应到达说明在线：尽快刷新本地家庭工作副本（家长配置改动生效）
     persist();
