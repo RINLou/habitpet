@@ -2,6 +2,87 @@
 'use strict';
 
 const $ = s => document.querySelector(s);
+
+// —— v13.3: 内联 Lucide 风格统一线性 SVG 图标（零外部依赖、零请求膨胀、全平台一致）——
+const ICONS = {
+  paw: '<circle cx="11" cy="4" r="2"/><circle cx="18" cy="8" r="2"/><circle cx="20" cy="16" r="2"/><path d="M9 10a5 5 0 0 1 5 5v3.5a3.5 3.5 0 0 1-6.84 1.045Q6.52 17.48 4.46 16.84A3.5 3.5 0 0 1 5.5 10Z"/>',
+  fileText: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/>',
+  swords: '<polyline points="14.5 17.5 3 6 3 3 6 3 17.5 14.5"/><line x1="13" x2="19" y1="19" y2="13"/><line x1="16" x2="20" y1="16" y2="20"/><line x1="19" x2="21" y1="21" y2="19"/><polyline points="14.5 6.5 18 3 21 3 21 6 17.5 9.5"/><line x1="5" x2="9" y1="14" y2="18"/><line x1="7" x2="4" y1="17" y2="20"/><line x1="3" x2="5" y1="19" y2="21"/>',
+  gift: '<rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5A4.8 8 0 0 1 12 8a4.8 8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5"/>',
+  bookOpen: '<path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/>',
+  volume2: '<path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z"/><path d="M16 9a5 5 0 0 1 0 6"/><path d="M19.364 18.364a9 9 0 0 0 0-12.728"/>',
+  volumeX: '<path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z"/><line x1="22" x2="16" y1="9" y2="15"/><line x1="16" x2="22" y1="9" y2="15"/>',
+  mic: '<path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/>',
+  micOff: '<line x1="2" x2="22" y1="2" y2="22"/><path d="M18.89 13.23A7.12 7.12 0 0 0 19 12v-2"/><path d="M5 10v2a7 7 0 0 0 12 5"/><path d="M15 9.34V5a3 3 0 0 0-5.68-1.33"/><path d="M9 9v3a3 3 0 0 0 5.12 2.12"/><line x1="12" x2="12" y1="19" y2="22"/>',
+  barChart: '<line x1="12" x2="12" y1="20" y2="10"/><line x1="18" x2="18" y1="20" y2="4"/><line x1="6" x2="6" y1="20" y2="16"/>',
+  helpCircle: '<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>',
+  refresh: '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',
+  logOut: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/>',
+  sparkles: '<path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/><path d="M20 3v4"/><path d="M22 5h-4"/>',
+  heart: '<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/>',
+  map: '<path d="M14.106 5.553a2 2 0 0 0 1.788 0l3.659-1.83A1 1 0 0 1 21 4.619v12.764a1 1 0 0 1-.553.894l-4.553 2.277a2 2 0 0 1-1.788 0l-4.212-2.106a2 2 0 0 0-1.788 0l-3.659 1.83A1 1 0 0 1 3 19.381V6.618a1 1 0 0 1 .553-.894l4.553-2.277a2 2 0 0 1 1.788 0z"/><path d="M15 5.764v15"/><path d="M9 3.236v15"/>',
+  compass: '<circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/>',
+  lock: '<rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+  check: '<path d="M20 6 9 17l-5-5"/>',
+  chevronRight: '<path d="m9 18 6-6-6-6"/>',
+  rotateCcw: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>',
+  users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+  shield: '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>',
+  layoutGrid: '<rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/>',
+  inbox: '<polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>',
+  sliders: '<line x1="4" x2="4" y1="21" y2="14"/><line x1="4" x2="4" y1="10" y2="3"/><line x1="12" x2="12" y1="21" y2="12"/><line x1="12" x2="12" y1="8" y2="3"/><line x1="20" x2="20" y1="21" y2="16"/><line x1="20" x2="20" y1="12" y2="3"/><line x1="2" x2="6" y1="14" y2="14"/><line x1="10" x2="14" y1="8" y2="8"/><line x1="18" x2="22" y1="16" y2="16"/>',
+  wallet: '<path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/>',
+  settings: '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
+  alertCircle: '<circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>',
+  award: '<circle cx="12" cy="8" r="6"/><path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11"/>',
+  flame: '<path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/>',
+  clock: '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
+  plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
+  trash: '<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>',
+  edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
+  camera: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/>',
+  smartphone: '<rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/>',
+  pause: '<rect x="14" y="4" width="4" height="16" rx="1"/><rect x="6" y="4" width="4" height="16" rx="1"/>',
+  play: '<polygon points="6 3 20 12 6 21 6 3"/>',
+  trophy: '<path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/>',
+  undo: '<path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/>',
+  copy: '<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
+  key: '<circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/>',
+  x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+  star: '<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>',
+  target: '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>'
+};
+function aTitleFallback(s) { return s === '记录今天的闪光点' ? '星图冒险' : (s || '今日星途'); }
+function ic(name, cls) {
+  const d = ICONS[name];
+  if (!d) return '';
+  return `<svg class="ic${cls ? ' ' + cls : ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+}
+// 轻量 Tilt Card 光标/触控微倾交互（尊重 prefers-reduced-motion，无额外依赖）
+function initTiltCards() {
+  if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  document.querySelectorAll('[data-tilt="1"]').forEach(el => {
+    if (el.dataset.tiltBound) return;
+    el.dataset.tiltBound = '1';
+    el.addEventListener('pointermove', e => {
+      if (e.pointerType === 'touch' && !e.pressure) return;
+      const r = el.getBoundingClientRect();
+      if (!r.width || !r.height) return;
+      const px = (e.clientX - r.left) / r.width;
+      const py = (e.clientY - r.top) / r.height;
+      el.style.setProperty('--mx', Math.round(px * 100) + '%');
+      el.style.setProperty('--my', Math.round(py * 100) + '%');
+      const rx = (0.5 - py) * 5;
+      const ry = (px - 0.5) * 6;
+      el.style.transform = `perspective(720px) rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg)`;
+    });
+    const reset = () => { el.style.transform = ''; el.style.setProperty('--mx', '50%'); el.style.setProperty('--my', '28%'); };
+    el.addEventListener('pointerleave', reset);
+    el.addEventListener('pointerup', reset);
+    el.addEventListener('pointercancel', reset);
+  });
+}
 let token = localStorage.getItem('hp_token') || '';
 let role = localStorage.getItem('hp_role') || '';
 let me = null;        // 孩子端状态
@@ -62,45 +143,91 @@ const LORE_BY_SPECIES = {
   kirin: { region: '星鹿秘境', role: '聆听星海的愿望', tone: '灵感' },
   dragon: { region: '曜天圣域', role: '守护所有人的心光', tone: '守护' }
 };
-const STAGE_POS = { juvenile: 0, adult: 1, awaken: 2 };   // 三段进化图：左幼体/中成体/右觉醒
-// stageKey='orb' 用愿望球；有 stageKey 裁对应 1/3；没有则展示完整单图
+const STAGE_POS = { juvenile: 0, adult: 1, awaken: 2 };   // 兼容旧版三段图
+// v13.0: 全部 10 只灵伴 × 3 形态（幼体/成体/觉醒）共 30 张独立 512×512 无水印透明底 RGBA WebP 全部收官！
+const V13_ART = { firam:1, volt:1, tidal:1, night:1, luna:1, mount:1, thorn:1, rime:1, kirin:1, dragon:1 };
+const V13_BABY = { firam:1, volt:1, tidal:1, night:1, luna:1, mount:1, thorn:1, rime:1, kirin:1, dragon:1 };
+const V13_AWAKEN = { firam:1, volt:1, tidal:1, night:1, luna:1, mount:1, thorn:1, rime:1, kirin:1, dragon:1 };
+function speciesImgPath(sid, stageKey) {
+  if (stageKey === 'juvenile' && V13_BABY[sid]) return `img/species/${sid}/baby.webp`;
+  if (stageKey === 'awaken' && V13_AWAKEN[sid]) return `img/species/${sid}/awaken.webp`;
+  if (V13_ART[sid]) return `img/species/${sid}/adult.webp`;
+  return `img/species/firam/adult.webp`;
+}
+// v13 阶段视觉区分（10 只专属 baby 直接原尺寸展示；awaken 统一保留金色旋转星环仪式感）
+function v13StageClass(stageKey, sid) {
+  if (stageKey === 'juvenile') return V13_BABY[sid] ? '' : 'v13-baby';
+  if (stageKey === 'awaken') return 'v13-awaken';
+  return '';
+}
+// stageKey='orb' 用愿望球；其余物种优先展示 v13 独立透明底 WebP（彻底废弃 300% 硬切穿帮）
 function petArtById(sid, stageKey, cls, idle) {
-  const file = ART_BY_SPECIES[sid];
-  if (!file) return `<div class="pet-art ${cls || ''}"><div class="p-art-fallback">❔</div></div>`;
-  if (stageKey === 'orb') return `<div class="pet-art ${cls || ''}"><img class="pos-single" src="img/wishball.webp" alt=""></div>`;
-  const pos = STAGE_POS[stageKey];
-  if (pos === undefined) return `<div class="pet-art ${cls || ''}"><img class="pos-single" src="img/${file}" alt=""></div>`;
-  return `<div class="pet-art ${cls || ''}${idle ? ' idle' : ''}"><img class="pos-${pos}" src="img/${file}" alt=""${idle ? ` style="animation-delay:-${(Math.random() * 3).toFixed(1)}s"` : ''}></div>`;
+  if (!ART_BY_SPECIES[sid]) return `<div class="pet-art ${cls || ''}"><div class="p-art-fallback">❔</div></div>`;
+  if (stageKey === 'orb') return `<div class="pet-art v13-wrap ${cls || ''}${idle ? ' idle' : ''}"><img class="v13-art" src="img/wishball.webp" alt=""></div>`;
+  const sc = v13StageClass(stageKey, sid);
+  return `<div class="pet-art v13-wrap ${cls || ''} ${sc}${idle ? ' idle' : ''}"><img class="v13-art" src="${speciesImgPath(sid, stageKey)}" alt=""></div>`;
 }
 function petArt(emoji, stageKey, cls, idle) {
   const file = ART_BY_EMOJI[emoji];
   if (!file) return `<div class="pet-art ${cls || ''}"><div class="p-art-fallback">${emoji || '⚪'}</div></div>`;
   return petArtById(Object.keys(ART_BY_SPECIES).find(k => ART_BY_SPECIES[k] === file), stageKey, cls, idle);
 }
-// 主视觉 hero：渲染静态 WebP 作为降级底图，并打上 data-anim 标记供播放器挂载精灵动画
+// 主视觉 hero：默认展示 v13 无水印透明底 512×512 立绘 + 精致 CSS 呼吸浮动与觉醒星环；
+// 仅当显式设置 window.HABITPET_USE_LEGACY_SPRITE = true 时才挂载旧版逐帧动画
 function petArtHero(p, fainted) {
   const file = ART_BY_EMOJI[p.emoji] || 'firam.webp';
   const sid = Object.keys(ART_BY_SPECIES).find(k => ART_BY_SPECIES[k] === file) || 'firam';
   if (p.stageKey === 'orb') {
-    // 愿望球阶段（Lv1-4）：显示愿望球而非三段进化图整版
-    return `<div class="pet-art idle ${fainted ? 'fainted' : ''}" data-anim="hero" data-species="${esc(sid)}" data-stage="orb">
-    <img class="pos-single" src="img/wishball.webp" alt="">
+    return `<div class="pet-art v13-wrap hero-stage idle ${fainted ? 'fainted' : ''}" data-anim="hero" data-species="${esc(sid)}" data-stage="orb">
+    <img class="v13-art" src="img/wishball.webp" alt="">
   </div>`;
   }
-  const pos = STAGE_POS[p.stageKey];
-  const posClass = pos === undefined ? 'pos-single' : 'pos-' + pos;
-  return `<div class="pet-art idle ${fainted ? 'fainted' : ''}" data-anim="hero" data-species="${esc(sid)}" data-stage="${esc(p.stageKey || '')}" data-emoji="${esc(p.emoji || '')}">
-    <img class="${posClass}" src="img/${file}" alt="">
+  const useLegacy = window.HABITPET_USE_LEGACY_SPRITE === true;
+  if (V13_ART[sid] && !useLegacy) {
+    const sc = v13StageClass(p.stageKey, sid);
+    return `<div class="pet-art v13-wrap hero-stage idle ${sc} ${fainted ? 'fainted' : ''}" data-species="${esc(sid)}" data-stage="${esc(p.stageKey || '')}">
+    <img class="v13-art" src="${speciesImgPath(sid, p.stageKey)}" alt="">
   </div>`;
+  }
+  const scLegacy = v13StageClass(p.stageKey, sid);
+  return `<div class="pet-art v13-wrap hero-stage idle ${scLegacy} ${fainted ? 'fainted' : ''}" data-anim="hero" data-species="${esc(sid)}" data-stage="${esc(p.stageKey || '')}" data-emoji="${esc(p.emoji || '')}">
+    <img class="v13-art" src="${speciesImgPath(sid, p.stageKey)}" alt="">
+  </div>`;
+}
+// 纯 CSS 轻星光纸屑爆发（零外部依赖，自动尊重 prefers-reduced-motion）
+function burstStars(count) {
+  if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const layer = document.createElement('div');
+  layer.className = 'star-burst';
+  const colors = ['#f5c86b', '#ffd98a', '#7c8cff', '#7ee8fa', '#c4b5fd', '#6ee7b7'];
+  const n = count || 18;
+  for (let i = 0; i < n; i++) {
+    const sp = document.createElement('i');
+    const angle = (Math.PI * 2 * i / n) + (Math.random() - 0.5) * 0.4;
+    const dist = 70 + Math.random() * 120;
+    sp.style.setProperty('--dx', `${Math.round(Math.cos(angle) * dist)}px`);
+    sp.style.setProperty('--dy', `${Math.round(Math.sin(angle) * dist - 30)}px`);
+    sp.style.setProperty('--rot', `${Math.round(Math.random() * 360)}deg`);
+    sp.style.background = colors[i % colors.length];
+    layer.appendChild(sp);
+  }
+  document.body.appendChild(layer);
+  setTimeout(() => { try { layer.remove(); } catch (e) {} }, 1050);
 }
 
 function petLore(sid) {
   return LORE_BY_SPECIES[sid] || { region: '灵汐大陆', role: '陪你收集每一束心光', tone: '心光' };
 }
-// 战斗立绘：Boss 用荒野挑战者图，真人/AI 分身按种族+形态裁切
+// 战斗立绘：v13.0 优先展示独立透明底立绘（赛季 Boss 也拥有对应物种专属立绘 + 紫金光环）
 function battleArt(f) {
-  if (f.side === 'boss') return `<div class="pet-art"><img class="pos-single" src="img/boss.webp" alt=""></div>`;
-  return petArt(f.emoji, f.stageKey, '', true);
+  if (f.side === 'boss') {
+    if (f.speciesId && V13_ART[f.speciesId]) {
+      return `<div class="pet-art v13-wrap sm v13-awaken"><img class="v13-art" src="${speciesImgPath(f.speciesId)}" alt=""></div>`;
+    }
+    return `<div class="pet-art v13-wrap sm"><img class="v13-art" src="img/boss.webp" alt=""></div>`;
+  }
+  if (f.speciesId && V13_ART[f.speciesId]) return petArtById(f.speciesId, f.stageKey, 'sm', true);
+  return petArt(f.emoji, f.stageKey, 'sm', true);
 }
 
 // —— 重大事件全屏演出（进化/觉醒/毕业/奖励 + 随机奇遇）——
@@ -196,8 +323,8 @@ function openAnimDemo() {
     .map(([ev, label]) => `<button class="btn ghost demo-btn" onclick="PetAnim.queueEvent('hero','${ev}')">${label}</button>`).join('');
   d.innerHTML = `<div class="fx-card">
     <div class="fx-title">🎬 焰狼动画演示（成体）</div>
-    <div class="pet-art idle" data-anim="hero" data-species="firam" data-stage="adult" style="margin:0 auto">
-      <img class="pos-single" src="img/firam.webp" alt="">
+    <div class="pet-art v13-wrap idle" data-anim="hero" data-species="firam" data-stage="adult" style="margin:0 auto">
+      <img class="v13-art" src="img/species/firam/adult.webp" alt="">
     </div>
     <div class="demo-row">${btns}</div>
     <button class="btn fx-btn" onclick="closeAnimDemo()">关闭演示</button>
@@ -212,7 +339,21 @@ function closeAnimDemo() {
 }
 function toggleMute() {
   const m = Sfx.toggle();
-  document.querySelectorAll('.mute-btn').forEach(b => { b.textContent = m ? '🔇' : '🔊'; });
+  document.querySelectorAll('.mute-btn').forEach(b => {
+    b.innerHTML = ic(m ? 'volumeX' : 'volume2', 'sm');
+    b.classList.toggle('is-muted', !!m);
+    b.title = m ? '全部声音已静音（点击开启）' : '切换全部声音';
+  });
+}
+function toggleTtsMute() {
+  if (!Sfx.toggleTts) return;
+  const m = Sfx.toggleTts();
+  document.querySelectorAll('.tts-btn').forEach(b => {
+    b.innerHTML = ic(m ? 'micOff' : 'mic', 'sm');
+    b.classList.toggle('is-muted', !!m);
+    b.title = m ? '语音朗读已关闭（点击开启）' : '语音朗读已开启（点击关闭）';
+  });
+  toast(m ? '已关闭语音朗读（保留音效）' : '已开启语音朗读');
 }
 
 // —— 随机彩蛋：流星 / 每日星运 / 灵汐风闻 ——
@@ -249,6 +390,19 @@ function setLoading(on) {
     el.classList.add('hidden');
   }
 }
+// v12.5 发布链接改为分享码访问（网关对不带码的请求直接 403，返回的是 HTML 而不是 JSON）。
+// APK 从 runtime-config 读固定码；浏览器从当前地址栏读（家长用带码链接打开页面）。
+// 所有出站请求统一过这里，避免漏一处就整站不可用。
+function apiShareCode() {
+  if (typeof window.HABITPET_SHARE_CODE === 'string' && window.HABITPET_SHARE_CODE) return window.HABITPET_SHARE_CODE;
+  try { return new URLSearchParams(location.search).get('sharecode') || ''; } catch (_) { return ''; }
+}
+function withCode(url) {
+  const code = apiShareCode();
+  if (!code) return url;
+  return url + (url.indexOf('?') >= 0 ? '&' : '?') + 'sharecode=' + encodeURIComponent(code);
+}
+
 async function api(path, body) {
   // v10 本地优先：孩子端单人操作（投喂/灵伴/兑换/单机对战）由本地引擎即时执行，oplog 异步同步云端
   const local = (window.LocalRT && LocalRT.API_BASE !== undefined) ? LocalRT.dispatch(path, body || {}) : null;
@@ -257,7 +411,7 @@ async function api(path, body) {
   setLoading(true);
   try {
     // token 同时放头和请求体：部分反向代理会剥离 Authorization 头
-    const res = await fetch(BASE + path, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token }, body: JSON.stringify({ ...(body || {}), token }) });
+    const res = await fetch(withCode(BASE + path), { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token }, body: JSON.stringify({ ...(body || {}), token }) });
     const d = await res.json().catch(() => ({}));
     if (res.status === 401 && !['/api/login', '/api/register', '/api/bind'].includes(path)) doLogout();
     if (window.LocalRT && d && d.state) LocalRT.updateFromState(d.state);
@@ -269,7 +423,7 @@ async function api(path, body) {
 }
 async function getJSON(path) {
   const BASE = window.LocalRT ? LocalRT.API_BASE : '';
-  try { const r = await fetch(BASE + path); return await r.json(); } catch (e) { return { error: '网络异常' }; }
+  try { const r = await fetch(withCode(BASE + path)); return await r.json(); } catch (e) { return { error: '网络异常' }; }
 }
 // 证据图片必须通过 Authorization 请求取得；绝不把会话令牌放进图片 URL、
 // DOM 属性、历史记录或第三方图片请求的 Referer 中。
@@ -278,7 +432,7 @@ async function loadEvidencePhoto(img) {
   if (!id) return;
   const BASE = window.LocalRT ? LocalRT.API_BASE : '';
   try {
-    const res = await fetch(`${BASE}/api/photo?id=${encodeURIComponent(id)}`, {
+    const res = await fetch(withCode(`${BASE}/api/photo?id=${encodeURIComponent(id)}`), {
       headers: { 'Authorization': 'Bearer ' + token }
     });
     if (!res.ok) throw new Error('photo unavailable');
@@ -296,21 +450,73 @@ function hydrateEvidencePhotos() {
 }
 let toastTimer = null;
 function toast(msg, isErr, long) {
-  const t = $('#toast'); t.textContent = msg;
-  t.className = isErr ? 'err' : ''; t.classList.remove('hidden');
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.add('hidden'), long ? 4200 : 2600);
+  let stack = $('#toast-stack');
+  if (!stack) {
+    stack = document.createElement('div');
+    stack.id = 'toast-stack';
+    stack.setAttribute('aria-live', 'polite');
+    document.body.appendChild(stack);
+  }
+  const el = document.createElement('div');
+  el.className = 'toast-item' + (isErr ? ' err' : '');
+  const iconWrap = document.createElement('span');
+  iconWrap.innerHTML = ic(isErr ? 'alertCircle' : 'sparkles', 'sm');
+  const txt = document.createElement('span');
+  txt.textContent = String(msg || '');
+  el.appendChild(iconWrap.firstChild);
+  el.appendChild(txt);
+  const dismiss = () => {
+    if (el.dataset.gone) return;
+    el.dataset.gone = '1';
+    el.classList.add('out');
+    setTimeout(() => { try { el.remove(); } catch (_) {} }, 230);
+  };
+  el.addEventListener('click', dismiss);
+  stack.appendChild(el);
+  while (stack.children.length > 3) {
+    const oldest = stack.firstElementChild;
+    if (oldest) oldest.remove(); else break;
+  }
+  clearTimeout(toastTimer);
+  setTimeout(dismiss, long ? 4200 : 2800);
 }
 function openModal(html) { $('#sheet').innerHTML = html; $('#modal').classList.remove('hidden'); }
 function closeModal() { $('#modal').classList.add('hidden'); }
 $('#modal') && $('#modal').addEventListener('click', e => { if (e.target.id === 'modal') closeModal(); });
 function doLogout() {
-  token = ''; role = ''; me = null; fam = null; curBattle = null; pinCache = '';
+  token = ''; role = ''; me = null; fam = null; curBattle = null; pinCache = ''; pinCacheAt = 0;
+  curTab = 'pet'; pTab = null;
+  if (typeof lastReturnNudgeKey !== 'undefined') lastReturnNudgeKey = '';
+  if (typeof _returnChecked !== 'undefined') _returnChecked = false;
+  if (typeof rulesChildId !== 'undefined') rulesChildId = null;
+  parentDangerAction = null;
+  if (typeof parentRiskAcknowledged !== 'undefined' && parentRiskAcknowledged.clear) parentRiskAcknowledged.clear();
+  window._askOk = null;
+  if (window._pinResolve) pinCancel();
   if (battleTimer) { clearInterval(battleTimer); battleTimer = null; }
+  closeModal();
+  const fx = $('#fx'); if (fx) fx.remove();
   localStorage.removeItem('hp_token'); localStorage.removeItem('hp_role');
   if (window.LSDB) { try { LSDB.kvDel('family_snapshot'); } catch (e) {} }
   if (window.LocalRT) LocalRT.reset();
   renderAuth();
 }
+// 供 Android 壳返回键协商：优先关演出层/弹窗（含取消挂起 PIN/确认），再切回首页（停战斗轮询），最后交原生退出
+window.__handleBack = function () {
+  const fx = $('#fx');
+  if (fx) { fx.remove(); return true; }
+  const modal = $('#modal');
+  if (modal && !modal.classList.contains('hidden')) {
+    if (window._pinResolve) { pinCancel(); return true; }
+    parentDangerAction = null;
+    window._askOk = null;
+    closeModal();
+    return true;
+  }
+  if (role === 'child' && curTab && curTab !== 'pet') { switchChildTab('pet'); return true; }
+  if (role === 'parent' && pTab && pTab !== 'overview') { pTab = 'overview'; renderParent(); return true; }
+  return false;
+};
 function fmt(ts) { return new Date(ts).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }); }
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 
@@ -343,15 +549,15 @@ function radarSVG(stats) {
   const max = 45, cx = 90, cy = 88, R = 66;
   const pt = (i, v) => { const a = -Math.PI / 2 + i * 2 * Math.PI / 5; const r = R * Math.min(1, v / max); return [cx + r * Math.cos(a), cy + r * Math.sin(a)]; };
   let grid = '';
-  for (const f of [0.33, 0.66, 1]) { let pts = ''; for (let i = 0; i < 5; i++) { const [x, y] = pt(i, max * f); pts += x + ',' + y + ' '; } grid += `<polygon points="${pts}" fill="none" stroke="#e5e7eb" stroke-width="1"/>`; }
+  for (const f of [0.33, 0.66, 1]) { let pts = ''; for (let i = 0; i < 5; i++) { const [x, y] = pt(i, max * f); pts += x + ',' + y + ' '; } grid += `<polygon points="${pts}" fill="none" stroke="rgba(255,255,255,.15)" stroke-width="1"/>`; }
   let axis = '', labels = '';
   keys.forEach(([k, name], i) => {
-    const [x, y] = pt(i, max); axis += `<line x1="${cx}" y1="${cy}" x2="${x}" y2="${y}" stroke="#e5e7eb"/>`;
-    const [lx, ly] = pt(i, max * 1.22);
-    labels += `<text x="${lx}" y="${ly}" font-size="11" fill="#6b7280" text-anchor="middle" dominant-baseline="central">${name} ${stats[k]}</text>`;
+    const [x, y] = pt(i, max); axis += `<line x1="${cx}" y1="${cy}" x2="${x}" y2="${y}" stroke="rgba(255,255,255,.14)"/>`;
+    const [lx, ly] = pt(i, max * 1.24);
+    labels += `<text x="${lx}" y="${ly}" font-size="12" fill="#b4bfe6" text-anchor="middle" dominant-baseline="central">${name} ${stats[k]}</text>`;
   });
   let val = ''; keys.forEach(([k], i) => { const [x, y] = pt(i, stats[k]); val += x + ',' + y + ' '; });
-  return `<svg width="180" height="176" viewBox="0 0 180 176">${grid}${axis}<polygon points="${val}" fill="rgba(91,108,255,.35)" stroke="#5b6cff" stroke-width="2"/>${labels}</svg>`;
+  return `<svg width="188" height="184" viewBox="0 0 180 176">${grid}${axis}<polygon points="${val}" fill="rgba(124,140,255,.32)" stroke="#8fa0ff" stroke-width="2"/>${labels}</svg>`;
 }
 
 // 敏感操作 PIN 二次确认：结算 / 改规则 / 撤销账本 / 删投诉。
@@ -473,7 +679,7 @@ async function checkAppUpdate() {
     $('#upd-go').onclick = () => {
       const base = (window.LocalRT && LocalRT.API_BASE) ? LocalRT.API_BASE : location.origin;
       toast('开始下载新版本，完成后会弹出安装提示…', false, true);
-      try { Android.downloadAndInstall(base + r.apkUrl); }
+      try { Android.downloadAndInstall(withCode(base + r.apkUrl)); }
       catch (e) { toast('下载失败：' + e.message, true); }
     };
   } catch (e) { /* 更新检查失败不影响使用 */ }
@@ -630,6 +836,7 @@ function checkReturnEvent() {
   }
 }
 function renderChild() {
+  if (!me) return;
   if (!me.pet) return renderSpeciesPicker();
   const paused = me.paused;
   if (!localStorage.getItem('hp_guide_seen')) {
@@ -640,14 +847,28 @@ function renderChild() {
   if (!localStorage.getItem(fk)) { localStorage.setItem(fk, '1'); setTimeout(() => toast('🔭 今日星运：' + pickDaily(FORTUNES, me.id), false, true), 900); }
   $('#app').innerHTML = `
     <div class="topbar">
-      <div class="title">${esc(me.name)}${me.holidayMode ? ' 🏖️' : ''}</div>
-      <div class="who">${paused ? '⏸️ 暂停计中' : '❤️ 羁绊 ' + me.intimacy} · 下月零花钱 ¥${me.nextAllowance}<br><span class="mute-btn" style="cursor:pointer" onclick="toggleMute()">${Sfx.muted ? '🔇' : '🔊'}</span> · ${installLink()}<a href="#" onclick="openMonthly();return false">📊 月报</a> · <a href="#" onclick="openGuide();return false">📖 玩法</a> · <a href="#" onclick="refreshMe().then(renderChild);return false">刷新</a> · <a href="#" style="color:#6b7280" onclick="doLogout();return false">退出</a></div>
+      <div class="topbar-left">
+        <div class="title">${esc(me.name)}${me.holidayMode ? ` <span class="top-chip holiday">${ic('sun', 'sm')}假期</span>` : ''}</div>
+        <div class="topbar-chips">
+          ${paused ? `<span class="top-chip">暂停计中</span>` : `<span class="top-chip heart">${ic('heart', 'sm')}羁绊 ${me.intimacy}</span>`}
+          <span class="top-chip gold">¥${me.nextAllowance}</span>
+        </div>
+      </div>
+      <div class="topbar-tools">
+        <button class="icon-btn mute-btn ${Sfx.muted ? 'is-muted' : ''}" title="${Sfx.muted ? '全部声音已静音（点击开启）' : '切换全部声音'}" onclick="toggleMute()">${ic(Sfx.muted ? 'volumeX' : 'volume2', 'sm')}</button>
+        <button class="icon-btn tts-btn ${Sfx.ttsMuted ? 'is-muted' : ''}" title="${Sfx.ttsMuted ? '语音朗读已关闭（点击开启）' : '语音朗读已开启（点击关闭）'}" onclick="toggleTtsMute()">${ic(Sfx.ttsMuted ? 'micOff' : 'mic', 'sm')}</button>
+        <button class="icon-btn" title="月报" onclick="openMonthly()">${ic('barChart', 'sm')}</button>
+        <button class="icon-btn" title="玩法说明" onclick="openGuide()">${ic('helpCircle', 'sm')}</button>
+        <button class="icon-btn" title="刷新" onclick="refreshMe().then(renderChild)">${ic('refresh', 'sm')}</button>
+        <button class="icon-btn is-danger" title="退出登录" onclick="doLogout()">${ic('logOut', 'sm')}</button>
+      </div>
     </div>
+    ${installLink() ? `<div class="muted-line" style="text-align:right;margin:-4px 2px 6px">${installLink().replace(' · ', '')}</div>` : ''}
     ${paused ? `<div class="warnbox">暂停计期间：不重置、不计连击、不扣分，好好休息 💤</div>` : ''}
     ${me.fainted ? `<div class="warnbox">💤 灵伴在休眠茧里休息，去「灵伴」页免费唤醒它就能继续对战和领心光</div>` : ''}
-    <div class="tabs">
-      ${[['pet', '🐾 灵伴'], ['report', '📝 申报'], ['battle', '⚔️ 对战'], ['shop', '🎁 兑换'], ['book', '📖 图鉴']].map(([k, n]) =>
-        `<div class="tab ${curTab === k ? 'on' : ''}" onclick="switchChildTab('${k}')">${n}</div>`).join('')}
+    <div class="tabs child-tabs" role="tablist">
+      ${[['pet', 'paw', '灵伴'], ['report', 'fileText', '申报'], ['battle', 'swords', '对战'], ['shop', 'gift', '兑换'], ['book', 'bookOpen', '图鉴']].map(([k, ico, n]) =>
+        `<button class="tab ${curTab === k ? 'on' : ''}" role="tab" aria-selected="${curTab === k}" onclick="switchChildTab('${k}')">${ic(ico)}<span>${n}</span></button>`).join('')}
     </div>
     <div id="tabbody"></div>
   `;
@@ -657,13 +878,14 @@ function renderChild() {
   else if (curTab === 'battle') renderChildBattleTab(b);
   else if (curTab === 'shop') b.innerHTML = childShopTab();
   else b.innerHTML = childBookTab();
+  initTiltCards();
   maybeShowPrologue();
   if (window.PetAnim) { checkReturnEvent(); PetAnim.scan(document.getElementById('tabbody')); }
 }
 
 // 切换孩子端 Tab：离开对战时清轮询，防定时器泄漏污染其他 Tab
 function switchChildTab(k) {
-  if (curTab === 'battle' && k !== 'battle') { stopPoll(); curBattle = null; }
+  if (curTab === 'battle' && k !== 'battle') { stopPoll(); curBattle = null; resetArenaAnim(); }
   curTab = k; renderChild();
 }
 
@@ -700,7 +922,7 @@ async function renderSpeciesPicker() {
   $('#app').innerHTML = `
     <div class="topbar"><div class="title">挑选你的灵伴</div><div class="who"><a href="#" onclick="doLogout();return false">退出</a></div></div>
     <div class="card">
-      <div class="pet-art idle" style="width:92px;height:92px;margin-bottom:8px"><img class="pos-single" src="img/wishball.webp" alt=""></div>
+      <div class="pet-art v13-wrap idle" style="width:96px;height:96px;margin-bottom:8px"><img class="v13-art" src="img/wishball.webp" alt=""></div>
       <div class="lead">愿望球从你的心光里醒来。选一位来自不同星域的灵伴，一起把今天的小事变成大陆的光。</div>
       <div class="species-grid mt8">
         ${normal.map(s => `
@@ -857,7 +1079,7 @@ function adventureCard() {
       : '今天先照顾灵伴；章节进度会保留，明天从原来的地方继续。';
   const nodes = a.nodes.map((n, i) => {
     const label = n.status === 'completed' ? '已完成' : n.status === 'current' ? `第 ${n.day} 日` : n.status === 'revisit' ? '可回访' : '未解锁';
-    const mark = n.status === 'completed' ? '✓' : n.status === 'locked' ? '🔒' : n.status === 'revisit' ? '↺' : '›';
+    const mark = n.status === 'completed' ? ic('check', 'sm') : n.status === 'locked' ? ic('lock', 'sm') : n.status === 'revisit' ? ic('rotateCcw', 'sm') : ic('chevronRight', 'sm');
     return `<div class="adventure-map-row">
     <button class="adventure-node ${n.status} ${n.visited ? 'visited' : ''}" ${n.available ? '' : 'disabled'} onclick="openAdventureChoice('${esc(n.id)}')">
       <span class="adventure-node-day">D${n.day}</span>
@@ -870,15 +1092,15 @@ function adventureCard() {
   const q = a.weeklyQuest;
   const quest = q ? `<div class="adventure-quests"><div class="quest-head"><b>📌 ${esc(q.title)}</b><span>${q.completed}/${q.total}</span></div>${q.tasks.map(t => `<div class="quest-item ${t.done ? 'done' : ''}"><span>${t.icon}</span><span>${esc(t.title)}<small>${esc(t.desc)}</small></span><b>${t.progress}/${t.target}${t.done ? ' ✓' : ''}</b></div>`).join('')}</div>` : '';
   return `<div class="adventure-card">
-    <div class="adventure-head"><div><div class="onboarding-title">🗺️ ${esc(a.chapter && a.chapter.title || '首章·星光启程')}</div><div class="lead">${status}</div></div><span class="badge ${a.completedToday ? 'g' : a.available ? 'a' : ''}">${a.chapterCompleted ? '可回访' : a.completedToday ? '已完成' : a.available ? '可出发' : '待解锁'}</span></div>
+    <div class="adventure-head"><div><div class="onboarding-title h3-ic">${ic('map', 'sm')}${esc(a.chapter && a.chapter.title || '首章·星光启程')}</div><div class="lead">${status}</div></div><span class="badge ${a.completedToday ? 'g' : a.available ? 'a' : ''}">${a.chapterCompleted ? '可回访' : a.completedToday ? '已完成' : a.available ? '可出发' : '待解锁'}</span></div>
     ${campaignLine}
     <div class="adventure-progress"><span>章节进度</span><b>${a.completedDays.length}/${a.totalDays} 日</b><span>${a.chapterCompleted ? '毕业印记已保存' : `当前第 ${a.chapterDay} 日`}</span></div>
     ${result && a.completedToday ? `<div class="adventure-result"><span>${result.icon}</span><div><b>D${result.day} · ${esc(result.nodeName)}</b><div>${esc(result.story)}</div>${extra}</div></div>` : ''}
     ${ending && !a.completedToday ? `<div class="story-ending-mini">✦ 章节结语·${esc(ending.title)}：${esc(ending.story)}</div>` : ''}
     ${quest}
-    <div class="adventure-nodes">${nodes}</div>
-    <div class="row adventure-actions">${nextChapter ? `<button class="btn sm" ${a.completedToday ? 'disabled' : ''} onclick="advanceAdventureChapter()">✦ 点亮下一章</button>` : ''}<button class="btn sm ghost" onclick="showAdventureAlbum()">📚 星光相册（${a.discoveries.length}）</button><span class="muted-line">探索不会改变心光和羁绊</span></div>
-  </div>`;
+      <div class="adventure-nodes">${nodes}</div>
+      <div class="row adventure-actions">${nextChapter ? `<button class="btn sm" ${a.completedToday ? 'disabled' : ''} onclick="advanceAdventureChapter()">${ic('sparkles', 'sm')}<span>点亮下一章</span></button>` : ''}<button class="btn sm ghost" onclick="showAdventureAlbum()">${ic('bookOpen', 'sm')}<span>星光相册（${a.discoveries.length}）</span></button><span class="muted-line">纯剧情，不改数值</span></div>
+    </div>`;
 }
 function showAdventureAlbum() {
   const a = me && me.adventure;
@@ -888,7 +1110,8 @@ function showAdventureAlbum() {
   const lore = (s.lorePages || []).map(x => `<div class="story-album-row"><b>📜 ${esc(x.title)}</b><span>${esc(x.story)}</span></div>`).join('');
   const letters = (s.companionBeats || []).map(x => `<div class="story-album-row"><b>${esc(x.icon || '💌')} ${esc(x.title)}</b><span>${esc(x.story)}</span></div>`).join('');
   const endings = (s.chapterEndings || (s.chapterEnding ? [s.chapterEnding] : [])).map(x => `<div class="story-ending-mini">✦ ${esc(x.chapterTitle || '章节结语')} · ${esc(x.title)}：${esc(x.story)}</div>`).join('');
-  openModal(`<h3>📚 星光相册</h3><div class="lead">三章故事、星历和灵伴写给你的信</div>${endings}${lore ? `<h4>📜 星历档案</h4>${lore}` : ''}${letters ? `<h4>💌 灵伴来信</h4>${letters}` : ''}<h4>🗺️ 冒险记录</h4>${rows || '<div class="muted-line">还没有发现，完成今天的投喂后出发吧。</div>'}<button class="btn ghost" onclick="closeModal()">关闭</button>`);
+  const totalCh = (a.campaign && a.campaign.totalChapters) || 6;
+  openModal(`<h3>📚 星光相册</h3><div class="lead">共 ${totalCh} 章故事、星历和灵伴写给你的信</div>${endings}${lore ? `<h4>📜 星历档案</h4>${lore}` : ''}${letters ? `<h4>💌 灵伴来信</h4>${letters}` : ''}<h4>🗺️ 冒险记录</h4>${rows || '<div class="muted-line">还没有发现，完成今天的投喂后出发吧。</div>'}<button class="btn ghost" onclick="closeModal()">关闭</button>`);
 }
 function openAdventureChoice(nodeId) {
   const a = me && me.adventure;
@@ -906,7 +1129,7 @@ async function exploreAdventure(nodeId, choiceId) {
   me = r.state;
   if (r.result) {
     const bits = [r.result.story, r.result.choice && `你的选择：${r.result.choice.label}。${r.result.choice.outcome}`, r.result.companionBeat && `💌 ${r.result.companionBeat.title}：${r.result.companionBeat.story}`, r.result.chapterEnding && `✦ ${r.result.chapterEnding.title}：${r.result.chapterEnding.story}`, r.result.signature && `✨ ${r.result.signature.title}：${r.result.signature.story}`, r.result.randomEvent && `🎲 ${r.result.randomEvent.title}：${r.result.randomEvent.story}`].filter(Boolean);
-    showFx({ title: `${r.result.icon} ${r.result.nodeName}`, sub: esc(bits.join('\n')), btn: '收下这段星光', auto: 6500, sound: 'coin', speak: bits.join(' ') });
+    showFx({ title: `${r.result.icon} ${r.result.nodeName}`, sub: esc(bits.join('\n')), btn: '收下这段星光', sound: 'coin', speak: bits.join(' ') });
   }
   renderChild();
 }
@@ -966,11 +1189,204 @@ function siblingFeedCard() {
   </div>`;
 }
 
+// —— v13.6: 30 日星光热力点阵 + 愿望钉选进度条 + 家庭共愿储蓄罐 ——
+function localDayKeyOffset(daysAgo) {
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  d.setDate(d.getDate() - daysAgo);
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+function starHeatmapHtml() {
+  const hist = new Set(Array.isArray(me.feedHistory) ? me.feedHistory : []);
+  if (me.fedToday) hist.add(localDayKeyOffset(0));
+  const dots = [];
+  let lit = 0;
+  for (let i = 29; i >= 0; i--) {
+    const dk = localDayKeyOffset(i);
+    const on = hist.has(dk);
+    if (on) lit++;
+    const isToday = i === 0;
+    dots.push(`<i class="hm-dot${on ? ' on' : ''}${isToday ? ' today' : ''}" title="${dk}${on ? ' 已点亮' : ''}"></i>`);
+  }
+  const comebackNote = (me.comebackCount || 0) > 0 ? ` · 回归 ${me.comebackCount} 次` : '';
+  return `<div class="star-heatmap" aria-label="近30天已点亮${lit}天">
+    <div class="hm-grid">${dots.join('')}</div>
+    <div class="hm-caption">近 30 天点亮 <b>${lit}</b> 颗星${comebackNote} · 歇一两天星海依然在</div>
+  </div>`;
+}
+function pinnedGoalBarHtml() {
+  const rid = me.pinnedRewardId;
+  if (!rid) return '';
+  const rw = (me.rewards || []).find(r => r.id === rid);
+  if (!rw) return '';
+  const pct = Math.min(100, Math.round(me.intimacy / Math.max(1, rw.cost) * 100));
+  const gap = Math.max(0, rw.cost - me.intimacy);
+  const done = gap === 0;
+  return `<div class="pin-goal-bar${done ? ' is-ready' : ''}" onclick="switchChildTab('shop')" role="button" tabindex="0">
+    <div class="pg-top">
+      <span class="pg-title">${ic('star', 'sm')}<span>心愿目标 · ${esc(rw.name)}</span></span>
+      <span class="pg-status">${done ? '已攒够 · 去兑换' : `还差 ${gap} 分`}</span>
+    </div>
+    <div class="xpbar"><i style="width:${pct}%"></i></div>
+    <div class="pg-meta"><span>羁绊 ${me.intimacy} / ${rw.cost}</span><span>${pct}%</span></div>
+  </div>`;
+}
+function sharedGoalCardHtml(sg, mode) {
+  if (mode === 'parent') {
+    if (!sg) {
+      return `<div class="sg-admin-empty">
+        <div class="t">
+          <div class="n">${ic('target', 'sm')}<span>家庭共愿储蓄罐</span></div>
+          <div class="s">设一个全家共同目标（如电影夜、露营），兄妹俩一起凑羁绊实现。</div>
+        </div>
+        <button class="btn sm ghost" onclick="openSharedGoalModal(false)">${ic('plus', 'sm')}<span>设立</span></button>
+      </div>`;
+    }
+    const pct = Math.min(100, Math.round(sg.total / Math.max(1, sg.target) * 100));
+    const reached = sg.status === 'achieved' || sg.total >= sg.target;
+    const contribHtml = (sg.byChild || []).length
+      ? `<div class="sg-contribs">${sg.byChild.map(x => `<span class="sg-chip">${esc(x.childName)} <b>${x.amount}</b></span>`).join('')}</div>`
+      : '<div class="muted-line" style="margin-top:6px">还没有孩子投入羁绊，快告诉大家一起来凑～</div>';
+    return `<div class="shared-goal-card sg-parent${reached ? ' is-reached' : ''}">
+      <div class="sg-head">
+        <div class="t">
+          <div class="sg-kicker">${ic('target', 'sm')}<span>${sg.status === 'achieved' ? '家庭共愿 · 已实现' : reached ? '家庭共愿 · 已攒满待兑现' : '家庭共愿储蓄罐'}</span></div>
+          <div class="sg-title">${esc(sg.title)}</div>
+          ${sg.desc ? `<div class="sg-desc">${esc(sg.desc)}</div>` : ''}
+        </div>
+        <div class="sg-ratio"><b>${sg.total}</b><span>/${sg.target}</span></div>
+      </div>
+      <div class="xpbar mt8"><i style="width:${pct}%"></i></div>
+      ${contribHtml}
+      <div class="sg-parent-actions">
+        ${sg.status === 'active' ? `
+          <button class="btn sm ok" onclick="achieveSharedGoal(${sg.total >= sg.target ? 'false' : 'true'})">${ic('check', 'sm')}<span>${sg.total >= sg.target ? '标记已实现' : '提前圆梦'}</span></button>
+          <button class="btn sm ghost" onclick="openSharedGoalModal(true)">编辑</button>
+          <button class="btn-link danger" onclick="clearSharedGoal(${sg.total > 0 ? 'true' : 'false'})">${sg.total > 0 ? '解散退回' : '取消'}</button>
+        ` : `
+          <button class="btn sm ghost" onclick="openSharedGoalModal(false)">开启新共愿</button>
+          <button class="btn-link" onclick="clearSharedGoal(false)">归档清除</button>
+        `}
+      </div>
+    </div>`;
+  }
+  if (!sg) return '';
+  const pct = Math.min(100, Math.round(sg.total / Math.max(1, sg.target) * 100));
+  const achieved = sg.status === 'achieved';
+  const full = sg.total >= sg.target;
+  if (mode === 'home') {
+    if (achieved) return '';
+    return `<div class="pin-goal-bar sg-home-bar${full ? ' is-ready' : ''}" onclick="switchChildTab('shop')" role="button" tabindex="0">
+      <div class="pg-top">
+        <span class="pg-title">${ic('target', 'sm')}<span>全家共愿 · ${esc(sg.title)}</span></span>
+        <span class="pg-status">${full ? '已攒满！' : `${pct}% · 去凑分`}</span>
+      </div>
+      <div class="xpbar"><i style="width:${pct}%"></i></div>
+    </div>`;
+  }
+  const canGive = !achieved && !full && !me.paused && me.intimacy >= 1;
+  const contribHtml = (sg.byChild || []).length
+    ? `<div class="sg-contribs">${sg.byChild.map(x => `<span class="sg-chip">${esc(x.childName)} <b>${x.amount}</b></span>`).join('')}</div>`
+    : '<div class="muted-line" style="margin-top:6px">还没人投第一笔，来当第一个点亮者吧。</div>';
+  return `<div class="shared-goal-card${achieved || full ? ' is-reached' : ''}">
+    <div class="sg-head">
+      <div class="t">
+        <div class="sg-kicker">${ic('target', 'sm')}<span>${achieved ? '全家共愿 · 已实现' : full ? '全家共愿 · 已攒满' : '全家共愿储蓄罐'}</span></div>
+        <div class="sg-title">${esc(sg.title)}</div>
+        ${sg.desc ? `<div class="sg-desc">${esc(sg.desc)}</div>` : ''}
+      </div>
+      <div class="sg-ratio"><b>${sg.total}</b><span>/${sg.target}</span></div>
+    </div>
+    <div class="xpbar mt8"><i style="width:${pct}%"></i></div>
+    <div class="pg-meta"><span>${achieved ? '梦想已点亮！' : full ? '已攒满，等待守护人兑现' : `还差 ${sg.remaining} 羁绊 · 跨月不清空`}</span><span>${pct}%</span></div>
+    ${contribHtml}
+    ${!achieved && !full ? `
+      <div class="sg-give-row">
+        <button class="btn sm ok" ${canGive && me.intimacy >= 5 ? '' : 'disabled'} onclick="contributeSharedGoal(5)">投 5 分</button>
+        <button class="btn sm" ${canGive && me.intimacy >= 10 ? '' : 'disabled'} onclick="contributeSharedGoal(10)">投 10 分</button>
+        <button class="btn sm ghost" ${canGive ? '' : 'disabled'} onclick="openCustomContribute()">自定义</button>
+      </div>` : ''}
+  </div>`;
+}
+async function pinGoal(rewardId) {
+  const next = rewardId && me.pinnedRewardId === rewardId ? null : (rewardId || null);
+  const r = await api('/api/goal/pin', { rewardId: next });
+  if (r.error) return toast(r.error, true);
+  me = r.state;
+  toast(next ? '已设为心愿目标，回灵伴页能看到进度' : '已取消心愿目标');
+  renderChild();
+}
+async function contributeSharedGoal(amount) {
+  const r = await api('/api/shared-goal/contribute', { amount });
+  if (r.error) return toast(r.error, true);
+  me = r.state;
+  if (window.LocalRT && LocalRT.updateFromState) LocalRT.updateFromState(r.state);
+  burstStars(r.reached ? 24 : 14);
+  Sfx.coin();
+  toast(r.reached ? `投入 ${r.contributed} 羁绊，全家共愿已攒满！` : `已投入 ${r.contributed} 羁绊，谢谢你为全家添光`);
+  renderChild();
+}
+function openCustomContribute() {
+  const sg = me.sharedGoal;
+  if (!sg) return;
+  const maxGive = Math.min(me.intimacy, sg.remaining);
+  if (maxGive < 1) return toast('可用羁绊不足或已攒满', true);
+  openModal(`<h3>投入全家共愿</h3>
+    <div class="lead">「${esc(sg.title)}」还差 ${sg.remaining} 羁绊，你最多可投 ${maxGive} 分（投入后跨月不清空）。</div>
+    <label>投入羁绊</label><input id="sg_amt" type="number" inputmode="numeric" min="1" max="${maxGive}" value="${Math.min(20, maxGive)}">
+    <button class="btn" onclick="const v=Math.floor(+$('#sg_amt').value);if(!(v>=1)){toast('请输入正整数羁绊',true);return;}closeModal();contributeSharedGoal(v)">确认投入</button>
+    <button class="btn ghost" onclick="closeModal()">取消</button>`);
+}
+function openSharedGoalModal(isEdit) {
+  const sg = isEdit ? fam.sharedGoal : null;
+  openModal(`<h3>${sg ? '编辑家庭共愿' : '设立家庭共愿'}</h3>
+    <div class="lead">全家一起凑羁绊实现一个大奖。投入的羁绊不会随月初清空，解散时原路退回。</div>
+    <label>共愿名称</label><input id="sg_title" maxlength="24" value="${sg ? esc(sg.title) : ''}" placeholder="例如 周末全家电影夜">
+    <label>目标羁绊</label><input id="sg_target" type="number" min="1" max="99999" value="${sg ? sg.target : 200}">
+    <label>备注（可选）</label><input id="sg_desc" maxlength="60" value="${sg ? esc(sg.desc || '') : ''}" placeholder="例如 爆米花加可乐，自己选片">
+    <button class="btn" onclick="doSaveSharedGoal()">${sg ? '保存修改' : '开启共愿'}</button>
+    <button class="btn ghost" onclick="closeModal()">取消</button>`);
+}
+async function doSaveSharedGoal() {
+  const r = await api('/api/shared-goal/set', { title: $('#sg_title').value, target: +$('#sg_target').value, desc: $('#sg_desc').value });
+  if (r.error) return toast(r.error, true);
+  fam = r.family; closeModal(); toast('家庭共愿已保存'); renderParent();
+}
+async function achieveSharedGoal(force) {
+  const sg = fam.sharedGoal;
+  if (!sg) return;
+  const msg = force ? `当前进度 ${sg.total}/${sg.target}，确认提前圆梦并标记「${sg.title}」已实现？` : `确认「${sg.title}」已兑现并标记完成？`;
+  askConfirm(msg, async () => {
+    const r = await api('/api/shared-goal/achieve', { force: !!force });
+    if (r.error) return toast(r.error, true);
+    fam = r.family; toast('全家共愿已达成！'); renderParent();
+  }, '共愿达成确认');
+}
+async function clearSharedGoal(needRefund) {
+  const sg = fam.sharedGoal;
+  if (!sg) return;
+  if (!needRefund) {
+    askConfirm(`清除「${sg.title}」？`, async () => {
+      const r = await api('/api/shared-goal/clear', {});
+      if (r.error) return toast(r.error, true);
+      fam = r.family; toast('已清除'); renderParent();
+    }, '清除共愿');
+    return;
+  }
+  if (requireParentPhrase(`clear-sg:${sg.id}`, '解散并退回共愿', `将解散「${sg.title}」，并把 ${sg.total} 羁绊按贡献原路退回各孩子账户（已删除的孩子仅留账本说明）。`, '解散', '继续解散', () => clearSharedGoal(true))) return;
+  askConfirm('确认解散并退回全部已投羁绊？', async () => {
+    const r = await pinApi('/api/shared-goal/clear', {});
+    if (!r) return; if (r.error) return toast(r.error, true);
+    fam = r.family; toast('已解散并原路退回羁绊'); renderParent();
+  }, '解散退回');
+}
+
 function childPetTab() {
   const p = me.pet;
   const xpPct = Math.min(100, Math.round((p.xp - p.xpCur) / Math.max(1, p.xpNext - p.xpCur) * 100));
   const fed = me.fedToday;
-  const isNew = me.feedStreak === 0 && me.pokedex.length === 0 && me.intimacy === me.rules.initialIntimacy;
+  const initInt = me.initialIntimacy !== undefined ? me.initialIntimacy : (me.rules && me.rules.initialIntimacy);
+  const isNew = me.feedStreak === 0 && me.pokedex.length === 0 && (initInt === undefined || me.intimacy === initInt);
   const sid = Object.keys(ART_BY_SPECIES).find(k => ART_BY_SPECIES[k] === ART_BY_EMOJI[p.emoji]) || 'firam';
   const lore = petLore(sid);
   const welcome = isNew ? `
@@ -992,7 +1408,7 @@ function childPetTab() {
   let hungerHtml = '';
   if (me.fainted) {
     hungerHtml = `
-    <div class="card" style="border-color:var(--warn)">
+    <div class="card" style="border-color:var(--amber)">
       <h3>💤 ${esc(p.nickname)} 在休眠茧里休息</h3>
       <div class="warnbox">有 ${me.hungerDays} 天没投喂，灵伴先睡一会儿。唤醒是免费的：不扣羁绊、不降级，章节进度和星光相册全都还在。</div>
       <div class="row mt8">
@@ -1002,32 +1418,39 @@ function childPetTab() {
   } else if (me.hungerDays >= 3) {
     hungerHtml = `<div class="warnbox">🍖 灵伴已经 ${me.hungerDays} 天没吃饭。别担心，进度都保留着，今天 ${me.fedToday ? '已投喂 ✓' : '回来投喂就能继续冒险。'}</div>`;
   } else if (me.hungerDays === 2) {
-    hungerHtml = `<div class="muted-line">⏰ 提醒：明天再不投喂，灵伴就要先睡一会儿啦（进度不会丢）</div>`;
+    hungerHtml = me.absenceMode === 'strict'
+      ? `<div class="muted-line">⏰ 提醒：明天再不投喂，灵伴就要先睡一会儿啦（进度不会丢）</div>`
+      : `<div class="muted-line">🌟 灵伴有点想念你啦，今天回来投喂就能继续点亮星光～</div>`;
   }
   return `${welcome}
-    <section class="card today-adventure" aria-labelledby="today-adventure-title">
-      <div class="today-kicker">今日冒险</div>
-      <h2 id="today-adventure-title">${nextAction}</h2>
-      <div class="lead">${nextHint}</div>
-      <button class="btn today-cta" ${nextDisabled ? 'disabled' : ''} onclick="openTodayAdventure()">${!fed && !nextDisabled ? '🍖 完成作业，投喂 +' + me.rules.feed : fed ? '📝 去记录今天的成就' : me.fainted ? '💤 先在下方唤醒伙伴' : '🌙 今天先休息'}</button>
-      ${onboardingCard()}
+    <div class="pet-hero-stage v13-hero" data-tilt="1">
+      ${petArtHero(p, me.fainted)}
+      <div class="hero-identity">
+        <div class="hero-name-row">
+          <h1 class="hero-title">${esc(p.nickname)}</h1>
+          <span class="hero-lv">Lv${p.level}</span>
+        </div>
+        <div class="hero-sub">${p.speciesName} · ${p.stage} · ${p.elementName}系 · ${lore.region}${p.tier ? ' · ' + p.tier + '级神兽' : (p.stageKey === 'awaken' ? ' · 觉醒' : '')}</div>
+      </div>
+      <div class="hero-xp">
+        <div class="xpbar"><i style="width:${xpPct}%"></i></div>
+        <div class="hero-xp-meta"><span>心光 ${p.xp} / ${p.xpNext}</span><span>连续 <b>${me.feedStreak}</b> 天${me.weeklyCap > 0 ? ` · 本周 ${me.weekEarned}/${me.weeklyCap}` : ''}</span></div>
+        ${starHeatmapHtml()}
+      </div>
+      <button class="btn hero-cta" ${nextDisabled ? 'disabled' : ''} onclick="openTodayAdventure()">${me.fainted ? `${ic('sparkles', 'sm')}<span>先在下方唤醒伙伴</span>` : me.paused ? `<span>今天先休息</span>` : !fed ? `${ic('flame', 'sm')}<span>投喂伙伴 +${me.rules.feed}</span>` : `${ic('fileText', 'sm')}<span>记录今天的闪光点</span>`}</button>
+      <div class="hero-whisper">${pending.length ? `${ic('clock', 'sm')}<span>${pending.length} 个成就等待家长查看</span>` : fed ? `${ic('check', 'sm')}<span>今日已投喂 · ${pickDaily(WHISPERS, me.id)}</span>` : `<span>${pickDaily(WHISPERS, me.id)}</span>`}</div>
+    </div>
+    ${pinnedGoalBarHtml()}
+    ${sharedGoalCardHtml(me.sharedGoal, 'home')}
+    ${hungerHtml}
+    ${milestoneHtml}
+    <section class="today-adventure section-flat" aria-labelledby="today-adventure-title">
+      <h2 class="section-heading" id="today-adventure-title">${esc(aTitleFallback(nextAction))}</h2>
       ${adventureCard()}
-      ${pending.length ? `<div class="today-pending" role="status">⏳ 有 ${pending.length} 个成就正在等家长查看：${pending.slice(0, 2).map(e => esc(e.label)).join('、')}${pending.length > 2 ? '…' : ''}</div>` : '<div class="today-pending calm">✨ 今天没有待审核的事，按自己的节奏来。</div>'}
+      ${onboardingCard()}
     </section>
     ${questBoardCard()}
     ${siblingFeedCard()}
-    <div class="card pet-hero">
-      ${petArtHero(p, me.fainted)}
-      <div class="name">${esc(p.nickname)} <span class="stage">Lv${p.level} · ${p.stage}</span></div>
-      <div class="lead">${p.speciesName} · ${p.elementName}系 · ${lore.region} · ${lore.role} · 学期：${esc(me.semester.name)}${p.tier ? ' · ' + p.tier + '级神宠（羁绊+5%）' : (p.stageKey === 'awaken' ? ' · 觉醒加成：羁绊+3%' : '')}</div>
-      <div class="xpbar"><i style="width:${xpPct}%"></i></div>
-      <div class="muted-line">心光 ${p.xp} / 下一级 ${p.xpNext}</div>
-      <div class="whisper">🌙 ${pickDaily(WHISPERS, me.id)}</div>
-      <div class="feed-state">${fed ? '✅ 今天已经投喂，伙伴吃得很开心！' : '今日投喂会在上方「今日冒险」完成'}</div>
-      <div class="muted-line">连续打卡 ${me.feedStreak} 天（每满 7 天额外 +${me.rules.streak}）${me.weeklyCap > 0 ? ` · 本周已加 ${me.weekEarned}/${me.weeklyCap}` : ''}</div>
-    </div>
-    ${hungerHtml}
-    ${milestoneHtml}
     <div class="card">
       <h3>📊 五维能力</h3>
       <div class="radar">${radarSVG(p.stats)}</div>
@@ -1066,12 +1489,20 @@ async function doFeed() {
   me = r.state;
   Sfx.feed();
   if (r.feedEvent) {
-    // 随机灵汐奇遇：专属插画 + 金币音 + 台词
+    // 随机灵汐奇遇：专属插画 + 金币音 + 星光纸屑 + 台词
+    burstStars(20);
     const ev = r.feedEvent;
     const gain = [ev.xp ? '+' + ev.xp + ' 心光' : '', ev.intimacy ? '+' + ev.intimacy + ' 羁绊' : ''].filter(Boolean).join('，');
     showFx({ img: 'img/reward.webp', title: `${ev.icon} 灵汐奇遇 · ${ev.name}`, sub: `${esc(ev.desc)}${gain ? '（' + gain + '）' : ''}`, btn: '运气爆棚！', auto: 4500, sound: 'coin', speak: '灵汐奇遇，' + ev.name + '！' });
+    if (r.comebackEvent) toast(`欢迎回来！歇了 ${r.comebackEvent.gapDays} 天，星海一直替你留着灯`);
+  } else if (r.comebackEvent) {
+    // v13.6: 温暖回归彩蛋（纯叙事欢迎，不扣分不制造羞耻）
+    burstStars(20);
+    showFx({ img: 'img/wishball.webp', title: '星光归来', sub: `歇了 ${r.comebackEvent.gapDays} 天，你又回来啦！之前的星星都好好的，今天我们继续往前走一小步。`, btn: '继续出发', auto: 4500, sound: 'coin', speak: '欢迎回来，星海一直替你留着灯！' });
+    petReact();
   } else {
-    toast(r.streakBonus ? `投喂成功 +${me.rules.feed}，连续 ${me.feedStreak} 天额外 +${r.streakBonus}！` : `投喂成功！羁绊 +${me.rules.feed}`);
+    burstStars(14);
+    toast(r.streakBonus ? `投喂成功！羁绊 +${me.rules.feed}、心光 +${me.rules.feed}，连续 ${me.feedStreak} 天额外 +${r.streakBonus}！` : `投喂成功！羁绊 +${me.rules.feed}、心光 +${me.rules.feed}`);
     // 精灵动画只在成体焰狼播；其它阶段（愿望球/幼体）给 CSS 弹跳反馈，不抛事件（避免挂死 pending）
     const fFile = ART_BY_EMOJI[me.pet.emoji] || '';
     const fSid = Object.keys(ART_BY_SPECIES).find(k => ART_BY_SPECIES[k] === fFile) || '';
@@ -1117,25 +1548,53 @@ async function doApplyMilestone() {
   me = r.state; closeModal(); toast('申请已提交，等家长审核'); renderChild();
 }
 
-// —— 申报 Tab ————————————————————————————————
+// —— 申报 Tab（v13.5 星海绘本拍平版） ——————————————————
 function childReportTab() {
   const prideType = me.holidayMode ? 'holiday' : 'pride';
   const prideLabel = me.holidayMode ? '假期课外成就' : '自豪的事';
   const prideUsed = me.prideUsedThisWeek;
+  // v12.6：申报记录只增不减（审核不归档），按时间正序排序 → 取最近 60 条 → 倒序渲染（最新在最上面）。
+  const REPORTS_PER_PAGE = 60;
+  const allReports = (me.pending || []).slice().sort((a, b) => String(a.ts || '').localeCompare(String(b.ts || '')));
+  const reportRows = allReports.slice(-REPORTS_PER_PAGE).reverse();
+  const reportHidden = Math.max(0, allReports.length - REPORTS_PER_PAGE);
   return `
-    <div class="card">
-      <h3>📝 我要申报</h3>
-      <div class="item"><div class="t"><div class="n">考试 ≥${me.rules.examMin ?? 80} 分</div><div class="s">仅正式考试（单元测及以上），小测走默写</div></div><button class="btn sm" onclick="openSubmit('exam')">+${me.rules.exam}</button></div>
-      <div class="item"><div class="t"><div class="n">默写/出门测 ≥${me.rules.quizMin ?? 80}%</div><div class="s">拍张默写本照片更好过审</div></div><button class="btn sm" onclick="openSubmit('quiz')">+${me.rules.quiz}</button></div>
-      <div class="item"><div class="t"><div class="n">${prideLabel}</div><div class="s">每周限 1 次${prideUsed ? '（本周已用）' : ''}</div></div><button class="btn sm" ${prideUsed ? 'disabled' : ''} onclick="openSubmit('${prideType}')">+${me.rules.pride}</button></div>
+    <div class="page-intro">
+      <div class="page-kicker">成就鉴定 · 留影封印</div>
+      <h2 class="page-title">记录闪光点</h2>
+      <p class="page-sub">考试、默写或自豪的小事，经守护人鉴定化作心光。</p>
     </div>
-    <div class="card">
-      <h3>⏳ 我的申报记录</h3>
-      ${me.pending.length ? me.pending.slice(0, 15).map(e => `
-        <div class="item">
-          <div class="t"><div class="n">${esc(e.label)}${e.note ? '：' + esc(e.note) : ''}</div><div class="s">${fmt(e.ts)}${e.reason ? ' · 驳回：' + esc(e.reason) : ''}</div></div>
+    <div class="section-flat">
+      <div class="action-row">
+        <div class="row-orb gold">${ic('award', 'sm')}</div>
+        <div class="t"><div class="n">考试 ≥${me.rules.examMin ?? 80} 分</div><div class="s">正式单元测及以上，拍照更快通过</div></div>
+        <button class="btn sm" onclick="openSubmit('exam')">+${me.rules.exam}</button>
+      </div>
+      <div class="action-row">
+        <div class="row-orb teal">${ic('fileText', 'sm')}</div>
+        <div class="t"><div class="n">默写 / 出门测 ≥${me.rules.quizMin ?? 80}%</div><div class="s">拍张默写本照片，让心光更明亮</div></div>
+        <button class="btn sm" onclick="openSubmit('quiz')">+${me.rules.quiz}</button>
+      </div>
+      <div class="action-row">
+        <div class="row-orb">${ic('sparkles', 'sm')}</div>
+        <div class="t"><div class="n">${prideLabel}</div><div class="s">每周限 1 次${prideUsed ? ' · 本周已记下啦' : ' · 主动帮忙或小突破'}</div></div>
+        ${prideUsed ? '<span class="badge g">本周已记</span>' : `<button class="btn sm ok" onclick="openSubmit('${prideType}')">+${me.rules.pride}</button>`}
+      </div>
+    </div>
+    <div class="section-flat mt16">
+      <div class="section-head-row">
+        <h3 class="section-heading"><span class="h3-ic">${ic('clock')}申报记录</span></h3>
+        ${allReports.length ? `<span class="head-count">共 ${allReports.length} 条</span>` : ''}
+      </div>
+      ${reportRows.length ? `${reportHidden ? `<div class="muted-line" style="margin-bottom:6px">仅显示最近 ${REPORTS_PER_PAGE} 条，更早的 ${reportHidden} 条可在家长端查看</div>` : ''}${reportRows.map(e => `
+        <div class="action-row ledger-line">
+          <div class="t">
+            <div class="n">${esc(e.label)}${e.note ? `<span class="row-note"> · ${esc(e.note)}</span>` : ''}</div>
+            <div class="s">${fmt(e.ts)} · +${e.points} 分</div>
+            ${e.reason ? `<div class="row-reject-note">驳回原因：${esc(e.reason)}</div>` : ''}
+          </div>
           ${e.status === 'pending' ? '<span class="badge a">待审核</span>' : e.status === 'approved' ? '<span class="badge g">已通过</span>' : '<span class="badge r">被驳回</span>'}
-        </div>`).join('') : '<div class="muted-line">还没有申报记录</div>'}
+        </div>`).join('')}` : `<div class="empty-calm">${ic('sparkles', 'lg')}<span>还没有申报记录，有闪光的小事随时来记一笔。</span></div>`}
     </div>`;
 }
 let submitEvidence = null;
@@ -1151,13 +1610,17 @@ function openSubmit(type) {
   openModal(`<h3>${t}</h3>
     <div class="lead">填一句说明${type === 'pride' || type === 'holiday' ? '' : '，最好拍照留证（家长要审核）'}</div>
     <textarea id="subNote" rows="3" placeholder="${ph}"></textarea>
-    <button class="btn ghost" id="photoBtn" onclick="addPhoto()">📷 ${type === 'pride' || type === 'holiday' ? '拍照（可选）' : '拍照佐证（推荐）'}</button>
+    <button class="btn ghost icon-btn-wide" id="photoBtn" onclick="addPhoto()">${ic('camera', 'sm')}<span>${type === 'pride' || type === 'holiday' ? '拍照（可选）' : '拍照佐证（推荐）'}</span></button>
     <button class="btn" onclick="sendSubmit('${type}')">提交审核</button>
     <button class="btn ghost" onclick="closeModal()">取消</button>`);
 }
 async function addPhoto() {
   const b64 = await pickPhoto();
-  if (b64) { submitEvidence = b64; $('#photoBtn').textContent = '✅ 已附加照片'; }
+  if (b64) {
+    submitEvidence = b64;
+    const btn = $('#photoBtn');
+    if (btn) btn.innerHTML = `${ic('check', 'sm')}<span>已附加照片</span>`;
+  }
 }
 async function sendSubmit(type) {
   const r = await api('/api/submit', { type, note: $('#subNote').value, evidence: submitEvidence });
@@ -1169,44 +1632,58 @@ async function sendSubmit(type) {
 function renderChildBattleTab(b) {
   if (curBattle) return renderArena();
   const others = me.siblings.filter(s => s.id !== me.id);
+  const bxpToday = me.battleXpToday !== undefined ? me.battleXpToday : 0;
+  const bxpCap = me.battleXpCap !== undefined ? me.battleXpCap : 4;
+  const bxpPct = bxpCap > 0 ? Math.min(100, Math.round(bxpToday / bxpCap * 100)) : 0;
   b.innerHTML = `
-    <div class="card">
-      <h3>⚔️ 对战大厅</h3>
-      <div class="lead">对战心光随对手等级浮动：赢 = +6+对方等级，输 = +2+对方等级÷2（每天最多 ${me.battleDailyLimit} 场，今天已打 ${me.battlesToday} 场）。心光只升灵伴，绝不花羁绊！</div>
-      ${me.boss ? `
-      <div class="boss-season">
-        <div class="t"><div class="n">${me.boss.emoji} 本赛季荒野 Boss：${esc(me.boss.name)}<span class="badge">${me.boss.elementName}系</span></div><div class="s">${esc(me.boss.lore)}</div></div>
-        <div class="s mt8">🔁 还有 <b>${me.boss.daysLeft}</b> 天轮换 · 首次击败点亮图鉴并获奖励 · 用克制 ${me.boss.elementName} 系的技能打它效果绝佳！</div>
-      </div>` : ''}
-      <div class="item loadout-item">
-        <div class="t"><div class="n">🎒 出战技能（最多带 3 个）</div><div class="s" id="loadout_text">${loadoutText()}</div></div>
-        <button class="btn sm ghost" onclick="openLoadout()">编辑</button>
+    ${me.boss ? `
+    <div class="boss-poster">
+      <div class="boss-poster-art">
+        ${V13_ART[me.boss.speciesId] ? `<img src="${speciesImgPath(me.boss.speciesId, 'awaken')}" alt="">` : `<img src="img/boss.webp" alt="">`}
       </div>
-      <div class="item"><div class="t"><div class="n">🌲 挑战荒野 Boss</div><div class="s">单人闯关，Boss 等级随你</div></div><button class="btn sm" onclick="startBattle('boss')">出发</button></div>
-      ${others.map(o => `
-        <div class="item"><div class="t"><div class="n">🤝 与 ${esc(o.name)} 联手打 Boss</div><div class="s">TA 的分身 AI 帮你打，不用等 TA 在线</div></div><button class="btn sm ok" onclick="startBattle('coop','${o.id}')">组队</button></div>
-        <div class="item"><div class="t"><div class="n">⚔️ 与 ${esc(o.name)} 切磋</div><div class="s">打 TA 灵伴的 AI 分身（他 ${o.petEmoji} Lv${o.level}），单挑即打即结算</div></div><button class="btn sm bad" onclick="startBattle('sibling','${o.id}')">开打</button></div>`).join('') || '<div class="muted-line">还没有兄弟姐妹可以约战（等家长添加）</div>'}
+      <div class="boss-poster-info">
+        <div class="boss-poster-meta"><span>本赛季首领 · ${me.boss.elementName}系</span><span>${me.boss.daysLeft} 天后轮换</span></div>
+        <h2 class="boss-poster-name">${esc(me.boss.name)}</h2>
+        <p class="boss-poster-lore">${esc(me.boss.lore)}</p>
+        <div class="boss-poster-tip">${ic('swords', 'sm')}<span>推荐克制 ${me.boss.elementName} 系技能 · 首杀点亮图鉴</span></div>
+      </div>
+    </div>` : ''}
+    <div class="bt-meter">
+      <div class="kv"><span>今日心光 <b>${bxpToday}/${bxpCap}</b></span><span class="muted-line" style="margin:0">场次 ${me.battlesToday}/${me.battleDailyLimit} · 不花羁绊</span></div>
+      <div class="xpbar"><i style="width:${bxpPct}%"></i></div>
     </div>
-    <div class="card">
-      <h3>👥 好友对战</h3>
-      <div class="okbox">我的对战码：<b style="font-size:22px;letter-spacing:4px">${me.friendCode}</b>（发给同学，TA 输入这个码就能加你好友/约战）</div>
-      <div class="row mt8"><input id="fr_code" inputmode="numeric" maxlength="6" placeholder="输入对方 6 位对战码" style="margin-top:0"><button class="btn sm" onclick="doAddFriend()">加好友</button></div>
+    <div class="section-flat">
+      <div class="action-row">
+        <div class="t"><div class="n">出战技能</div><div class="s" id="loadout_text">${loadoutText()}</div></div>
+        <button class="btn sm ghost" onclick="openLoadout()">配置</button>
+      </div>
+      <div class="action-row">
+        <div class="t"><div class="n">挑战荒野 Boss</div><div class="s">单人闯关 · 随你的等级动态匹配</div></div>
+        <button class="btn sm" onclick="startBattle('boss')">出发</button>
+      </div>
+      ${others.map(o => `
+        <div class="action-row"><div class="t"><div class="n">与 ${esc(o.name)} 联手讨伐</div><div class="s">TA 的灵伴分身并肩作战</div></div><button class="btn sm ok" onclick="startBattle('coop','${o.id}')">组队</button></div>
+        <div class="action-row"><div class="t"><div class="n">与 ${esc(o.name)} 切磋</div><div class="s">单挑 ${esc(o.name)} 的 AI 分身（Lv${o.level}）</div></div><button class="btn sm bad" onclick="startBattle('sibling','${o.id}')">切磋</button></div>`).join('') || '<div class="muted-line">还没有兄弟姐妹可以约战（等家长添加）</div>'}
+    </div>
+    <div class="section-flat mt16">
+      <h3 class="section-heading"><span class="h3-ic">${ic('users')}好友对战</span></h3>
+      <div class="friend-code-banner"><span>我的对战码</span><b>${me.friendCode}</b></div>
+      <div class="row mt8"><input id="fr_code" inputmode="numeric" maxlength="6" placeholder="输入对方 6 位对战码" style="margin-top:0;flex:1"><button class="btn sm" onclick="doAddFriend()">加好友</button></div>
       ${(me.invites || []).length ? `
-        <h3 class="mt8">📬 收到的对战邀请</h3>
+        <h3 class="mt8">收到的对战邀请</h3>
         ${me.invites.map(inv => `
           <div class="item">
-            <div class="t"><div class="n">${inv.from.emoji} ${esc(inv.from.name)} Lv${inv.from.level}（${esc(inv.from.speciesName)}）</div><div class="s">向你发起对战</div></div>
+            <div class="t"><div class="n">${esc(inv.from.name)} Lv${inv.from.level}（${esc(inv.from.speciesName)}）</div><div class="s">向你发起对战</div></div>
             <button class="btn sm ok" onclick="acceptInvite('${inv.id}')">应战</button>
             <button class="btn sm ghost" onclick="declineInvite('${inv.id}')">拒绝</button>
           </div>`).join('')}` : ''}
-      <h3 class="mt8">🎮 我的好友（${(me.friends || []).length}/20）</h3>
+      <div class="muted-line mt8">我的好友（${(me.friends || []).length}/20）</div>
       ${(me.friends || []).length ? me.friends.map(fr => `
         <div class="item">
-          <div class="t"><div class="n">${fr.emoji} ${esc(fr.name)} Lv${fr.level} ${fr.online ? '<span class="badge g">在线</span>' : ''}</div><div class="s">最近活跃：${fr.lastSeenAt ? fmt(fr.lastSeenAt) : '未知'}</div></div>
-          <button class="btn sm bad" ${fr.online ? '' : 'disabled'} onclick="inviteFriend('${fr.friendCode}','${esc(fr.name)}')">邀请对战</button>
-          <button class="btn sm ghost" onclick="delFriend('${fr.familyId}','${fr.childId}')">删除</button>
-        </div>`).join('') : '<div class="muted-line">还没有好友，输入同学的对战码加一个吧</div>'}
-      <div class="muted-line">好友对战是真人对决：轮流出招，对方要在线应战。家长可在家长端查看好友列表。</div>
+          <div class="t"><div class="n">${esc(fr.name)} Lv${fr.level} ${fr.online ? '<span class="badge g">在线</span>' : ''}</div><div class="s">最近活跃：${fr.lastSeenAt ? fmt(fr.lastSeenAt) : '未知'}</div></div>
+          <button class="btn sm bad" ${fr.online ? '' : 'disabled'} data-code="${esc(fr.friendCode)}" data-name="${esc(fr.name)}" onclick="inviteFriend(this.dataset.code, this.dataset.name)">邀请对战</button>
+          <button class="btn sm ghost" data-fid="${esc(fr.familyId)}" data-cid="${esc(fr.childId)}" onclick="delFriend(this.dataset.fid, this.dataset.cid)">删除</button>
+        </div>`).join('') : '<div class="muted-line">输入同学的 6 位对战码即可加好友约战。</div>'}
     </div>`;
 }
 // —— v9: 出战技能配置（4 选 3）——————————————————————
@@ -1222,11 +1699,16 @@ function openLoadout() {
   openModal(`
     <h3>🎒 选择出战技能（最多 3 个）</h3>
     <div class="muted-line">上场的技能才能在对战里用——遇到不同 Boss，带上克制它的技能！</div>
-    ${unlocked.map(s => `
+    ${unlocked.map(s => {
+      const elZh = esc(s.elementName || ({ fire: '火', water: '水', grass: '草', electric: '电', rock: '岩', ice: '冰', dark: '暗', psy: '智' })[s.element] || s.element);
+      const tag = s.kind === 'heal' ? `回复${Math.round((s.healPct || 0.20) * 100)}%` : s.kind === 'shield' ? `护盾50%${s.healPct ? '+回' + Math.round(s.healPct * 100) + '%' : ''}` : `${s.power}威力${s.kind === 'spec' ? '·特攻' : '·物攻'}`;
+      const cdTxt = s.cd ? ` · 冷却${s.cd}回合` : '';
+      return `
       <div class="item lo-row" id="lo_${s.id}" style="cursor:pointer" onclick="toggleLo('${s.id}')">
-        <div class="t"><div class="n">${esc(s.name)} <small>${s.power}威力</small></div><div class="s">${s.element}</div></div>
+        <div class="t"><div class="n">${esc(s.name)} <small>${tag}</small></div><div class="s">${elZh}系${cdTxt}${s.desc ? ' · ' + esc(s.desc) : ''}</div></div>
         <span class="badge ${loPick.includes(s.id) ? 'g' : ''}" id="lo_badge_${s.id}">${loPick.includes(s.id) ? '✓ 出战' : '休息'}</span>
-      </div>`).join('')}
+      </div>`;
+    }).join('')}
     <div class="row mt8"><button class="btn ok" onclick="doSaveLoadout()">保存</button><button class="btn ghost" onclick="closeModal()">取消</button></div>`);
 }
 function toggleLo(id) {
@@ -1266,6 +1748,7 @@ async function inviteFriend(code, name) {
 async function acceptInvite(inviteId) {
   const r = await api('/api/battle/invite/accept', { inviteId });
   if (r.error) return toast(r.error, true);
+  resetArenaAnim();
   me = r.state; curBattle = r.battle; renderArena(); startPoll();
 }
 async function declineInvite(inviteId) {
@@ -1276,6 +1759,7 @@ async function declineInvite(inviteId) {
 async function startBattle(mode, opponentId) {
   const r = await api('/api/battle/start', { mode, opponentId });
   if (r.error) return toast(r.error, true);
+  resetArenaAnim();
   curBattle = r.battle; renderArena(); startPoll();
 }
 function startPoll() {
@@ -1299,7 +1783,9 @@ function startPoll() {
 }
 function stopPoll() { if (battleTimer) { clearInterval(battleTimer); battleTimer = null; } }
 let prevHp = {};   // 上一帧各 fighter 的 HP，用于动画判定
+let lastLogTop = ''; // 上一帧顶部日志，用于仅扫描新增日志避免跨回合误判
 let arenaSig = ''; // 当前渲染过的战场状态签名（防无效重绘）
+function resetArenaAnim() { prevHp = {}; lastLogTop = ''; }
 function arenaSigOf(bt) {
   return JSON.stringify([bt.round, bt.status, bt.winner, bt.turn, bt.fighters.map(f => f.hp), (bt.log || [])[0] || '']);
 }
@@ -1327,44 +1813,82 @@ function renderArena() {
         <div class="fighter ${i === myIdx ? 'me' : ''}" id="fig${i}">
           <div class="emoji">${battleArt(f)}</div>
           <div class="info">
-            <div class="fname">${esc(f.name)} · Lv${f.level}${f.isAI ? '（AI分身）' : i === myIdx ? '（我）' : ''} ${bt.status === 'finished' && ((bt.mode === 'sibling' || bt.mode === 'friend') && bt.winner === i) || (bt.mode !== 'sibling' && bt.mode !== 'friend' && f.childId && bt.winner === 'kids') || (bt.mode !== 'sibling' && bt.mode !== 'friend' && !f.childId && bt.winner === 'boss') ? '👑' : ''}</div>
+            <div class="fname">${esc(f.name)} · Lv${f.level}${f.isAI ? '（AI分身）' : i === myIdx ? '（我）' : ''}${f.shieldTurns > 0 ? ' <span class="badge g">🛡️ 护盾</span>' : ''} ${bt.status === 'finished' && (((bt.mode === 'sibling' || bt.mode === 'friend') && bt.winner === i) || (bt.mode !== 'sibling' && bt.mode !== 'friend' && f.childId && bt.winner === 'kids') || (bt.mode !== 'sibling' && bt.mode !== 'friend' && !f.childId && bt.winner === 'boss')) ? '👑' : ''}</div>
             <div class="hpbar"><i class="${hpPct(f) < 30 ? 'low' : ''}" style="width:${hpPct(f)}%"></i></div>
             <div class="muted-line">HP ${f.hp}/${f.hpMax} · 攻${f.stats.atk} 防${f.stats.def} 体${f.stats.hp} 敏${f.stats.spd} 慧${f.stats.wis}</div>
           </div>
         </div>${i < bt.fighters.length - 1 ? '<div class="vs">VS</div>' : ''}`).join('')}
       ${bt.status === 'active' ? (myTurn ? `
-        <div class="mt8">${meF.skills.map((s, i) => `<button class="btn ${i === 0 ? '' : 'ghost'}" onclick="battleMove(${i})">${esc(s.name)} <small>${s.power}威力</small></button>`).join('')}</div>`
+        <div class="skill-grid">${meF.skills.map((s, i) => {
+          const foe = bt.fighters.find((x, xi) => xi !== myIdx && x.side !== 'ally' && x.hp > 0);
+          const elZh = s.elementName || ({ fire: '火', water: '水', grass: '草', electric: '电', rock: '岩', ice: '冰', dark: '暗', psy: '智' })[s.element] || s.element;
+          let effTag = '';
+          if (foe && s.power > 0 && window.SpeciesMod && SpeciesMod.typeMult) {
+            const m = SpeciesMod.typeMult(s.element, foe.element);
+            if (m > 1) effTag = ' <span class="sk-up">↑克制</span>';
+            else if (m < 1) effTag = ' <span class="sk-dn">↓微弱</span>';
+          }
+          const cdLeft = s.cdLeft || 0;
+          const kindLabel = s.kind === 'heal' ? '💚回复' : s.kind === 'shield' ? '🛡️护盾' : `${elZh}·${s.power}`;
+          const btnCls = s.kind === 'heal' ? 'ok' : s.kind === 'shield' ? 'warn' : (i === 0 ? '' : 'ghost');
+          return `<button class="btn skill-btn ${btnCls}" ${cdLeft > 0 ? 'disabled' : ''} onclick="battleMove(${i})"><span>${esc(s.name)}</span><span class="skill-meta">${cdLeft > 0 ? `冷却中(${cdLeft})` : `${kindLabel}${effTag}`}</span></button>`;
+        }).join('')}</div>`
         : '<div class="warnbox mt8">等待对方出招…（页面会自动刷新）</div>') : `
         <div class="okbox mt8">战斗结束！${finishCopy}</div>
-        <button class="btn" onclick="curBattle=null;stopPoll();prevHp={};refreshMe().then(renderChild)">返回对战大厅</button>`}
+        <button class="btn" onclick="curBattle=null;stopPoll();resetArenaAnim();if(window.LocalRT&&LocalRT.state&&(LocalRT.state.pendingFinishes?.length||LocalRT.state.oplog?.length))renderChild();else refreshMe().then(renderChild)">返回对战大厅</button>`}
       <div class="blog">${bt.log.map(l => `<p>${esc(l)}</p>`).join('') || '<p>战斗开始！</p>'}</div>
     </div>`;
   playBattleAnim(bt);
 }
-// 受击动画：血量下降的 fighter 抖动 + 飘伤害数字 + 音效（暴击金红大字/闪避飘字）
+// 受击动画：按本回合新增日志分别判定双方暴击/闪避，不再让 AI 日志覆盖玩家暴击
 function playBattleAnim(bt) {
+  const allLogs = bt.log || [];
+  let recentLogs = [];
+  if (lastLogTop) {
+    const cut = allLogs.indexOf(lastLogTop);
+    recentLogs = cut >= 0 ? allLogs.slice(0, cut) : allLogs.slice(0, 3);
+  } else {
+    recentLogs = allLogs.slice(0, 3);
+  }
+  lastLogTop = allLogs[0] || '';
   const drops = [];
+  const heals = [];
   bt.fighters.forEach((f, i) => {
     const old = prevHp[f.childId || ('ai' + i)];
-    if (old !== undefined && f.hp < old) drops.push({ idx: i, dmg: old - f.hp });
+    if (old !== undefined && f.hp < old) drops.push({ idx: i, name: f.name, dmg: old - f.hp });
+    if (old !== undefined && f.hp > old) heals.push({ idx: i, amt: f.hp - old });
   });
-  const lastLog = (bt.log && bt.log[0]) || '';
-  const isCrit = lastLog.includes('暴击');
-  const isMiss = lastLog.includes('闪避');
-  if (isMiss) Sfx.dodge();
+  const anyMiss = recentLogs.some(l => l.includes('闪避'));
+  if (anyMiss && !drops.length && !heals.length) Sfx.dodge();
   prevHp = {};
   bt.fighters.forEach((f, i) => { prevHp[f.childId || ('ai' + i)] = f.hp; });
-  drops.forEach(({ idx, dmg }) => {
+  drops.forEach(({ idx, name, dmg }, k) => {
     const el = document.getElementById('fig' + idx);
     if (!el) return;
-    el.classList.add('hit-shake');
+    const hitLog = recentLogs.find(l => l.includes(`对 ${name} 造成`)) || '';
+    const isCrit = hitLog.includes('暴击');
+    setTimeout(() => {
+      el.classList.add('hit-shake');
+      const num = document.createElement('div');
+      num.className = 'dmg-float' + (isCrit ? ' crit' : '');
+      num.textContent = (isCrit ? '暴击 -' : '-') + dmg;
+      el.style.position = 'relative';
+      el.appendChild(num);
+      if (isCrit) Sfx.crit(); else Sfx.hit();
+      setTimeout(() => { el.classList.remove('hit-shake'); try { num.remove(); } catch (e) {} }, 900);
+    }, k * 240);
+  });
+  heals.forEach(({ idx, amt }) => {
+    const el = document.getElementById('fig' + idx);
+    if (!el) return;
     const num = document.createElement('div');
-    num.className = 'dmg-float' + (isCrit ? ' crit' : '');
-    num.textContent = (isCrit ? '暴击 -' : '-') + dmg;
+    num.className = 'dmg-float';
+    num.style.color = '#6ee7b7';
+    num.textContent = '+' + amt;
     el.style.position = 'relative';
     el.appendChild(num);
-    if (isCrit) Sfx.crit(); else Sfx.hit();
-    setTimeout(() => { el.classList.remove('hit-shake'); num.remove(); }, 900);
+    Sfx.heal();
+    setTimeout(() => { try { num.remove(); } catch (e) {} }, 900);
   });
 }
 // 战斗结束号角（按我方胜负）
@@ -1372,7 +1896,7 @@ function battleEndJingle(bt) {
   const meF = (bt.fighters || []).find(f => f.childId === me.id && !f.isAI);
   if (!meF) return;
   const win = (bt.mode === 'sibling' || bt.mode === 'friend') ? bt.winner === bt.fighters.indexOf(meF) : bt.winner === 'kids';
-  if (win) { Sfx.victory(); Sfx.speak('战斗胜利！心光到账！'); }
+  if (win) { burstStars(24); Sfx.victory(); Sfx.speak('战斗胜利！心光到账！'); }
   else { Sfx.defeat(); Sfx.speak('虽败犹荣，下次再战'); }
 }
 async function battleMove(idx) {
@@ -1384,35 +1908,71 @@ async function battleMove(idx) {
   if (r.battle) {
     const wasActive = curBattle.status === 'active';
     curBattle = r.battle;
-    if (r.finished && wasActive) { stopPoll(); await refreshMe(); toast('战斗结束！心光已到账'); }
+    if (r.finished && wasActive) {
+      stopPoll();
+      battleEndJingle(curBattle);
+      if (r.state && r.state.id) { celebratePet(me?.pet, r.state.pet); me = r.state; }
+      else await refreshMe();
+      toast('战斗结束！心光已到账');
+    }
   }
   renderArena();
 }
 
-// —— 兑换 Tab ————————————————————————————————
+// —— 兑换 Tab（v13.5 星海绘本拍平版） ——————————————————
 function childShopTab() {
+  const rewards = me.rewards || [];
+  const redemptions = me.redemptions || [];
+  const rewardOrb = t => t === 'cash' ? `<div class="row-orb gold">${ic('wallet', 'sm')}</div>` : t === 'ticket' ? `<div class="row-orb teal">${ic('gift', 'sm')}</div>` : `<div class="row-orb">${ic('sparkles', 'sm')}</div>`;
+  const typeLabel = t => t === 'cash' ? '现金 · 锁下月零花钱' : t === 'ticket' ? '券 / 特权' : '实物';
   return `
-    <div class="card">
-      <h3>🎁 奖励商店</h3>
-      <div class="lead">羁绊 ${me.intimacy} 分可以兑换（现金会锁进下月零花钱）</div>
-      ${me.rewards.map(r => `
-        <div class="item">
-          <div class="t"><div class="n">${esc(r.name)}</div><div class="s">${esc(r.desc || '')}</div></div>
-          <button class="btn sm ${r.type === 'cash' ? 'warn' : 'ok'}" ${me.intimacy < r.cost ? 'disabled' : ''} onclick="doRedeem('${r.id}')">${r.cost}分</button>
-        </div>`).join('')}
+    <div class="balance-hero">
+      <div class="balance-kicker">许愿池 · 可用羁绊</div>
+      <div class="balance-num">${me.intimacy}<span>分</span></div>
+      <div class="balance-sub">现金奖励锁进下月零花钱，券与实物由守护人兑现</div>
     </div>
-    <div class="card">
-      <h3>📋 我的兑换</h3>
-      ${me.redemptions.length ? me.redemptions.map(r => {
+    ${sharedGoalCardHtml(me.sharedGoal, 'child')}
+    <div class="section-flat">
+      <div class="section-head-row">
+        <h3 class="section-heading"><span class="h3-ic">${ic('gift')}奖励商店</span></h3>
+        <span class="head-count">${rewards.length} 项</span>
+      </div>
+      ${rewards.length ? rewards.map(r => {
+        const pinned = me.pinnedRewardId === r.id;
+        const gap = Math.max(0, r.cost - me.intimacy);
+        return `
+        <div class="action-row">
+          ${rewardOrb(r.type)}
+          <div class="t">
+            <div class="n">${esc(r.name)}</div>
+            <div class="s">${esc(r.desc || typeLabel(r.type))}</div>
+            <div class="reward-meta-row">
+              <span class="reward-gap${gap === 0 ? ' ready' : ''}">${gap === 0 ? '已攒够' : `还差 ${gap} 分`}</span>
+              <button type="button" class="pin-btn${pinned ? ' on' : ''}" onclick="pinGoal('${r.id}')">${ic('star', 'sm')}<span>${pinned ? '目标中' : '设为目标'}</span></button>
+            </div>
+          </div>
+          <button class="btn sm ${r.type === 'cash' ? 'warn' : 'ok'}" ${me.intimacy < r.cost ? 'disabled' : ''} onclick="doRedeem('${r.id}')">${r.cost} 分</button>
+        </div>`;
+      }).join('') : `<div class="empty-calm">${ic('gift', 'lg')}<span>家长还没有上架奖励，快去提醒一下吧。</span></div>`}
+    </div>
+    <div class="section-flat mt16">
+      <div class="section-head-row">
+        <h3 class="section-heading"><span class="h3-ic">${ic('fileText')}我的兑换</span></h3>
+        ${redemptions.length ? `<span class="head-count">${redemptions.length} 条</span>` : ''}
+      </div>
+      ${redemptions.length ? redemptions.map(r => {
         const st = r.status || (r.fulfilled ? 'fulfilled' : 'held');
         return `
-        <div class="item">
-          <div class="t"><div class="n">${esc(r.name)}</div><div class="s">${fmt(r.ts)}${r.type === 'cash' ? ' · 已锁进下月零花钱' : ''}</div></div>
+        <div class="action-row ledger-line">
+          <div class="t">
+            <div class="n">${esc(r.name)}</div>
+            <div class="s">${fmt(r.ts)}${r.type === 'cash' ? ' · 已锁进下月零花钱' : ''}</div>
+          </div>
           ${st === 'fulfilled' ? '<span class="badge g">' + (r.type === 'cash' ? '已锁定' : '已核销') + '</span>'
-            : st === 'requested' ? '<span class="badge a">已申请核销，等家长确认</span>'
+            : st === 'requested' ? '<span class="badge a">等待确认</span>'
             : `<button class="btn sm ok" onclick="requestRedeem('${r.id}')">申请核销</button>`}
         </div>`;
-      }).join('') : '<div class="muted-line">还没有兑换记录</div>'}
+      }).join('') : `<div class="empty-calm">${ic('sparkles', 'lg')}<span>还没有兑换记录，攒够羁绊来许个愿吧。</span></div>`}
     </div>`;
 }
 async function requestRedeem(id) {
@@ -1423,7 +1983,7 @@ async function requestRedeem(id) {
 async function doRedeem(id) {
   const r = await api('/api/redeem', { rewardId: id });
   if (r.error) return toast(r.error, true);
-  me = r.state; Sfx.coin(); toast('兑换成功！等家长发放～'); renderChild();
+  me = r.state; burstStars(16); Sfx.coin(); toast('兑换成功！等家长发放～'); renderChild();
 }
 
 // —— 图鉴 Tab ————————————————————————————————
@@ -1434,34 +1994,44 @@ function childBookTab() {
   const graduatedNames = new Set((me.pokedex || []).map(p => p.speciesName));
   const wild = (window.SpeciesMod ? window.SpeciesMod.SPECIES : []).filter(s => !s.hidden);
   const dexRows = wild.map(sp => {
-    if (graduatedNames.has(sp.name)) return `<div class="dex-slot own"><div class="dex-emoji">${sp.emoji}</div><div class="dex-name">${esc(sp.name)}</div><div class="badge g">毕业伙伴</div></div>`;
-    if (seenMap[sp.id]) return `<div class="dex-slot seen"><div class="dex-emoji sil">${sp.emoji}</div><div class="dex-name">？？？</div><div class="badge">遭遇过</div></div>`;
-    return `<div class="dex-slot unknown"><div class="dex-emoji">❔</div><div class="dex-name">？？？</div></div>`;
+    const thumb = V13_ART[sp.id] ? `<img class="dex-img" src="${speciesImgPath(sp.id)}" alt="" loading="lazy" decoding="async">` : `<div class="dex-emoji">${sp.emoji}</div>`;
+    if (graduatedNames.has(sp.name)) return `<div class="dex-slot own">${thumb}<div class="dex-name">${esc(sp.name)}</div><div class="badge g">毕业伙伴</div></div>`;
+    if (seenMap[sp.id]) return `<div class="dex-slot seen">${thumb.replace('dex-img', 'dex-img sil').replace('dex-emoji', 'dex-emoji sil')}<div class="dex-name">？？？</div><div class="badge">遭遇过</div></div>`;
+    return `<div class="dex-slot unknown"><div class="dex-unknown-orb">${ic('sparkles', 'sm')}</div><div class="dex-name">未遭遇</div></div>`;
   }).join('');
   const bossTotal = window.SpeciesMod ? window.SpeciesMod.BOSS_ROSTER.length : 0;
+  const wildIds = new Set(wild.map(s => s.id));
   const killCount = Object.keys(killMap).length;
-  const seenCount = Object.keys(seenMap).length;
+  const seenCount = Object.keys(seenMap).filter(id => wildIds.has(id)).length;
   const gradCount = (me.pokedex || []).length;
   const titles = [];
   if (killCount >= 1) titles.push('🏅 首杀者');
   if (bossTotal && killCount >= bossTotal) titles.push('👑 荒野制霸');
   if (seenCount >= wild.length) titles.push('🔭 星海见习家');
   if (gradCount >= 3) titles.push('💎 星海收藏家');
+  const seenOrGrad = new Set([
+    ...Object.keys(seenMap).filter(id => wildIds.has(id)),
+    ...wild.filter(s => graduatedNames.has(s.name)).map(s => s.id)
+  ]);
+  const dexProgress = seenOrGrad.size;
+  const familyLvSum = me.siblings.reduce((acc, s) => acc + (s.level || 0), 0);
   return `
     <div class="card">
-      <h3>🏆 兄弟姐妹榜 <span class="badge">规则各自独立·娱乐为主</span></h3>
-      ${me.siblings.slice().sort((a, b) => b.intimacy - a.intimacy).map((s, i) => `
-        <div class="item"><div class="t"><div class="n">${['🥇', '🥈', '🥉'][i] || (i + 1) + '.'} ${s.petEmoji} ${esc(s.name)}</div></div><div class="s">羁绊 ${s.intimacy} · Lv${s.level}</div></div>`).join('')}
+      <h3><span class="h3-ic">${ic('sparkles')}家庭星河共鸣墙</span> <span class="badge g">并肩发光 · 不比高低</span></h3>
+      <div class="lead">我们家灵伴合计成长 <b>Lv${familyLvSum}</b>，每个人都有自己的节奏与闪光点：</div>
+      <div class="star-wall">${me.siblings.slice().map(s => `
+        <div class="item"><div class="t"><div class="n">${s.petEmoji} ${esc(s.name)}</div><div class="s">正在照亮属于自己的星途 · Lv${s.level}</div></div><span class="badge g">✦ 星火绽放</span></div>`).join('')}
+      </div>
     </div>
     <div class="card">
-      <h3>🗺️ 遭遇图鉴（${seenCount + gradCount}/${wild.length}）</h3>
+      <h3><span class="h3-ic">${ic('compass')}遭遇图鉴（${dexProgress}/${wild.length}）</span></h3>
       <div class="dex-grid">${dexRows}</div>
       <div class="muted-line">对战遇到的灵伴会点亮剪影，自己毕业的伙伴会永远留在这页。赛季 Boss 首杀还会发奖励！</div>
       ${titles.length ? `<div class="okbox">已获称号：${titles.join(' · ')}</div>` : ''}
       <div class="muted-line">图鉴进度：Boss 首杀 ${killCount}/${bossTotal} · 毕业伙伴 ${gradCount} 只</div>
     </div>
     <div class="card">
-      <h3>📖 我的图鉴（${me.pokedex.length}）</h3>
+      <h3><span class="h3-ic">${ic('bookOpen')}我的图鉴（${me.pokedex.length}）</span></h3>
       ${me.pokedex.length ? me.pokedex.map(p => `
         <div class="item">
           ${petArt(p.emoji, null, 'xs')}
@@ -1476,29 +2046,39 @@ function childBookTab() {
 // Bring urgent parent work forward without overriding a tab they explicitly chose.
 let pTab = null;
 let parentDangerAction = null;
+let parentDangerPhrase = '';
 const parentRiskAcknowledged = new Set();
 
 function parentDangerConfirm(title, impact, phrase, actionLabel, onConfirm) {
   parentDangerAction = onConfirm;
-  openModal(`<h3>${title}</h3>
-    <div class="warnbox">${impact}</div>
-    <div class="lead">This action is destructive or changes a child's data. Type 「${phrase}」 to continue.</div>
-    <input id="parent_danger_phrase" autocomplete="off" placeholder="输入 ${phrase}">
-    <button class="btn bad" onclick="runParentDangerConfirm('${phrase}')">${actionLabel}</button>
-    <button class="btn ghost" onclick="parentDangerAction=null;closeModal()">取消</button>`);
+  parentDangerPhrase = String(phrase || '');
+  openModal(`<h3>${esc(title)}</h3>
+    <div class="warnbox">${esc(impact)}</div>
+    <div class="lead">此操作将删除或修改孩子的数据，请完整输入「${esc(parentDangerPhrase)}」以继续。</div>
+    <input id="parent_danger_phrase" autocomplete="off" placeholder="输入 ${esc(parentDangerPhrase)}">
+    <button class="btn bad" onclick="runParentDangerConfirm()">${esc(actionLabel)}</button>
+    <button class="btn ghost" onclick="parentDangerAction=null;parentDangerPhrase='';closeModal()">取消</button>`);
 }
-async function runParentDangerConfirm(phrase) {
+async function runParentDangerConfirm() {
+  const phrase = parentDangerPhrase;
   if (!$('#parent_danger_phrase') || $('#parent_danger_phrase').value.trim() !== phrase) return toast(`请输入「${phrase}」以确认`, true);
   const action = parentDangerAction;
   parentDangerAction = null;
+  parentDangerPhrase = '';
   closeModal();
   if (action) await action();
 }
 function setReviewActionState(id, label) {
-  document.querySelectorAll(`[data-review-id="${id}"]`).forEach(btn => { btn.disabled = true; btn.textContent = label; });
+  document.querySelectorAll(`[data-review-id="${id}"]`).forEach(btn => {
+    if (!btn.dataset.origHtml) btn.dataset.origHtml = btn.innerHTML;
+    btn.disabled = true; btn.textContent = label;
+  });
 }
 function restoreReviewActionState(id) {
-  document.querySelectorAll(`[data-review-id="${id}"]`).forEach(btn => { btn.disabled = false; });
+  document.querySelectorAll(`[data-review-id="${id}"]`).forEach(btn => {
+    btn.disabled = false;
+    if (btn.dataset.origHtml) { btn.innerHTML = btn.dataset.origHtml; delete btn.dataset.origHtml; }
+  });
 }
 function requireParentPhrase(key, title, impact, phrase, actionLabel, retry) {
   if (parentRiskAcknowledged.has(key)) { parentRiskAcknowledged.delete(key); return false; }
@@ -1506,16 +2086,28 @@ function requireParentPhrase(key, title, impact, phrase, actionLabel, retry) {
   return true;
 }
 function renderParent() {
+  if (!fam) return;
   if (!fam.pinChanged) return renderForcePin();   // v4: 首次登录强制修改 PIN
   if (!pTab) pTab = totalPending() ? 'inbox' : 'overview';
+  const pendingN = totalPending();
   $('#app').innerHTML = `
     <div class="topbar">
-      <div class="title">👨‍👩‍👧‍👦 ${esc(fam.name)}</div>
-      <div class="who">${esc(fam.username)} · ${fam.children.length} 个孩子<br>${installLink()}<a href="#" onclick="refreshFam().then(renderParent);return false">刷新</a> · <a href="#" style="color:#6b7280" onclick="doLogout();return false">退出</a></div>
+      <div class="topbar-left">
+        <div class="title">${ic('shield', 'lg')}<span>${esc(fam.name)}</span></div>
+        <div class="topbar-chips">
+          <span class="top-chip">${esc(fam.username)}</span>
+          <span class="top-chip gold">${fam.children.length} 个孩子</span>
+        </div>
+      </div>
+      <div class="topbar-tools">
+        <button class="icon-btn" title="刷新" onclick="refreshFam().then(renderParent)">${ic('refresh', 'sm')}</button>
+        <button class="icon-btn is-danger" title="退出登录" onclick="doLogout()">${ic('logOut', 'sm')}</button>
+      </div>
     </div>
-    <div class="tabs">
-      ${[['overview', '总览'], ['inbox', '审核'], ['ops', '操作'], ['rewards', '奖励'], ['ledger', '账本'], ['settings', '设置']].map(([k, n]) =>
-        `<div class="tab ${pTab === k ? 'on' : ''}" onclick="pTab='${k}';renderParent()">${n}${k === 'inbox' && totalPending() ? ` (${totalPending()})` : ''}</div>`).join('')}
+    ${installLink() ? `<div class="muted-line" style="text-align:right;margin:-4px 2px 6px">${installLink().replace(' · ', '')}</div>` : ''}
+    <div class="tabs parent-tabs" role="tablist">
+      ${[['overview', 'layoutGrid', '总览'], ['inbox', 'inbox', '审核'], ['ops', 'sliders', '操作'], ['rewards', 'gift', '奖励'], ['ledger', 'wallet', '账本'], ['settings', 'settings', '设置']].map(([k, ico, n]) =>
+        `<button class="tab ${pTab === k ? 'on' : ''}" role="tab" aria-selected="${pTab === k}" onclick="pTab='${k}';renderParent()">${ic(ico)}<span>${n}</span>${k === 'inbox' && pendingN ? `<span class="tab-dot">${pendingN}</span>` : ''}</button>`).join('')}
     </div>
     <div id="ptab"></div>`;
   const b = $('#ptab');
@@ -1527,16 +2119,45 @@ function renderParent() {
   else b.innerHTML = parentSettings();
   if (pTab === 'inbox') hydrateEvidencePhotos();
 }
-function totalPending() { return fam.children.reduce((s, c) => s + c.pending.filter(e => e.status === 'pending').length, 0); }
+function totalPending() { return (fam.children || []).reduce((s, c) => s + (c.pending || []).filter(e => e.status === 'pending').length, 0); }
+function totalFulfillPending() {
+  return (fam.children || []).reduce((s, c) => s + (c.redemptions || []).filter(r => (r.status || (r.fulfilled ? 'fulfilled' : 'held')) !== 'fulfilled').length, 0);
+}
+function totalFulfillRequested() {
+  return (fam.children || []).reduce((s, c) => s + (c.redemptions || []).filter(r => r.status === 'requested').length, 0);
+}
+function totalMilestonePending() {
+  return (fam.children || []).reduce((s, c) => s + (c.milestone?.applications || []).filter(a => a.status === 'pending').length, 0);
+}
+function parentTodoBanner() {
+  const pendR = totalPending();
+  const pendF = totalFulfillRequested();
+  const pendFAll = totalFulfillPending();
+  const pendM = totalMilestonePending();
+  const parts = [];
+  if (pendR) parts.push(`<button class="todo-pill gold" onclick="pTab='inbox';renderParent()">${ic('inbox', 'sm')}<span><b>${pendR}</b> 条申报待审</span></button>`);
+  if (pendFAll) parts.push(`<button class="todo-pill teal" onclick="pTab='rewards';renderParent()">${ic('gift', 'sm')}<span><b>${pendFAll}</b> 项奖励待处理${pendF ? `（含 ${pendF} 申请核销）` : ''}</span></button>`);
+  if (pendM) parts.push(`<span class="todo-pill gold static">${ic('trophy', 'sm')}<span><b>${pendM}</b> 份学期大奖待裁定</span></span>`);
+  if (!parts.length) {
+    return `<div class="parent-calm-bar">${ic('check', 'sm')}<span>当前无待处理申报或核销，一切安好。</span></div>`;
+  }
+  return `<div class="parent-todo-banner">
+    <div class="todo-title">待办提醒</div>
+    <div class="todo-pills">${parts.join('')}</div>
+  </div>`;
+}
 async function refreshFam() { const r = await api('/api/family'); if (r.id) fam = r; }
 
 // 首次登录强制修改 PIN（不可跳过）
 function renderForcePin() {
   $('#app').innerHTML = `
-    <div class="topbar"><div class="title">🔐 安全设置</div><div class="who"><a href="#" style="color:#6b7280" onclick="doLogout();return false">退出</a></div></div>
-    <div class="card" style="margin-top:40px">
-      <h3>首次登录，请修改初始 PIN</h3>
-      <div class="warnbox">初始 PIN 是 1234，孩子猜得到！必须改成你自己的 PIN 才能继续使用</div>
+    <div class="topbar">
+      <div class="topbar-left"><div class="title">${ic('lock', 'lg')}<span>安全设置</span></div></div>
+      <div class="topbar-tools"><button class="icon-btn is-danger" title="退出" onclick="doLogout()">${ic('logOut', 'sm')}</button></div>
+    </div>
+    <div class="card" style="margin-top:32px">
+      <h3 class="h3-ic">${ic('shield')}首次登录，请修改初始 PIN</h3>
+      <div class="warnbox">初始 PIN 是 1234，孩子猜得到。请改成你自己的 PIN 后继续。</div>
       <label>初始 PIN</label><input id="fp_old" type="password" value="1234" readonly>
       <label>新 PIN（4-8 位数字，别再用 1234）</label><input id="fp_new" type="password" inputmode="numeric" maxlength="8" placeholder="例如 8642">
       <label>再输一遍</label><input id="fp_new2" type="password" inputmode="numeric" maxlength="8">
@@ -1556,40 +2177,69 @@ async function doForcePin() {
 // PIN 不再拦门：仅在敏感操作（结算/改规则/撤销/删投诉）时由 withPin 弹出二次确认
 
 function parentOverview() {
-  return fam.children.map(c => {
+  const kidsHtml = (fam.children || []).map(c => {
     const a = c.adventure;
     const last = a && a.lastResult;
     const q = a && a.weeklyQuest;
     const ending = a && a.story && a.story.chapterEnding;
     const campaign = a && a.campaign;
-    const adventureSummary = a ? `<div class="parent-adventure-summary"><b>🗺️ ${campaign ? `主线 ${campaign.currentIndex}/${campaign.totalChapters} 章 · ` : ''}星图 ${a.completedDays.length}/${a.totalDays} 日${a.chapterCompleted ? ' · 本章已完成' : ` · 当前第 ${a.chapterDay} 日`}</b><span>${last ? `最近：${esc(last.nodeName)}${last.choice ? ` · 选择「${esc(last.choice.label)}」` : ''}${last.randomEvent ? ' · 🎲 奇遇' : ''}${last.signature ? ' · ✨ 签名' : ''}` : '还没有冒险记录'}</span>${ending ? `<span>章节结语：${esc(ending.title)}</span>` : ''}${q ? `<span>本周任务：${q.completed}/${q.total} 完成</span>` : ''}</div>` : '';
+    const petThumb = c.pet
+      ? petArtById(c.pet.speciesId, c.pet.stageKey, 'xs', false)
+      : `<div class="row-orb">${ic('sparkles', 'sm')}</div>`;
+    const pendingApp = (c.milestone?.applications || []).find(x => x.status === 'pending');
+    const adventureSummary = a ? `<div class="parent-adventure-summary">
+      <b>${ic('map', 'sm')}<span>${campaign ? `主线 ${campaign.currentIndex}/${campaign.totalChapters} 章 · ` : ''}星图 ${a.completedDays.length}/${a.totalDays} 日${a.chapterCompleted ? ' · 本章已完成' : ` · 当前第 ${a.chapterDay} 日`}</span></b>
+      <span>${last ? `最近：${esc(last.nodeName)}${last.choice ? ` · 选择「${esc(last.choice.label)}」` : ''}${last.randomEvent ? ' · 奇遇' : ''}${last.signature ? ' · 签名事件' : ''}` : '还没有冒险记录'}</span>
+      ${ending ? `<span>章节结语：${esc(ending.title)}</span>` : ''}
+      ${q ? `<span>本周任务：${q.completed}/${q.total} 完成</span>` : ''}
+    </div>` : '';
     return `
-    <div class="card">
-      <h3>${c.pet ? c.pet.emoji : '🥚'} ${esc(c.name)} <span class="badge">${esc(c.grade || '')}</span> ${c.paused ? '<span class="badge a">暂停计</span>' : ''}</h3>
-      <div class="stat-grid">
-        <div class="stat"><div class="v">${c.intimacy}</div><div class="k">羁绊（月度）</div></div>
-        <div class="stat"><div class="v">${c.pet ? 'Lv' + c.level : '—'}</div><div class="k">${c.pet ? c.pet.stage + ' · ' + esc(c.pet.nickname) : '未选灵伴'}</div></div>
-        <div class="stat"><div class="v">¥${c.nextAllowance}</div><div class="k">下月零花钱（基础${c.allowanceBase}${c.allowanceLocked ? '+锁定' + c.allowanceLocked.amount : ''}）</div></div>
-        <div class="stat"><div class="v">${c.feedStreak}</div><div class="k">连续投喂</div></div>
+    <div class="kid-card">
+      <div class="kid-head">
+        ${petThumb}
+        <div class="kid-meta">
+          <div class="kid-name">${esc(c.name)}${c.grade ? ` <span class="badge">${esc(c.grade)}</span>` : ''}${c.paused ? ' <span class="badge a">暂停计</span>' : ''}</div>
+          <div class="kid-sub">${c.pet ? `${esc(c.pet.stage)} · ${esc(c.pet.nickname)}` : '尚未选择灵伴'}</div>
+        </div>
+        <div class="kid-lv">${c.pet ? `Lv${c.level}` : '—'}</div>
       </div>
+      <div class="stat-strip">
+        <div class="st"><div class="v">${c.intimacy}</div><div class="k">月度羁绊</div></div>
+        <div class="st"><div class="v">¥${c.nextAllowance}</div><div class="k">下月零花钱</div></div>
+        <div class="st"><div class="v">${c.feedStreak}</div><div class="k">连续投喂</div></div>
+        <div class="st"><div class="v">${c.devices || 0}</div><div class="k">绑定设备</div></div>
+      </div>
+      <div class="kid-allowance-note">零花钱构成：基础 ¥${c.allowanceBase}${c.allowanceLocked ? ` + 锁定 ¥${c.allowanceLocked.amount}` : ''}</div>
       ${adventureSummary}
-      ${c.pausedDays >= 7 ? `<div class="warnbox mt8">⏸️ 暂停计已开 ${c.pausedDays} 天，病好了记得关！</div>` : ''}
-      ${c.milestone.applications.filter(a => a.status === 'pending').length ? `
-        <div class="okbox mt8">🏆 学期大奖申请：${esc(c.milestone.applications.find(a => a.status === 'pending').note)}</div>
-        <div class="row"><button class="btn sm ok" onclick="decideMilestone('${c.id}','approve')">通过</button><button class="btn sm bad" onclick="decideMilestone('${c.id}','reject')">驳回</button></div>` : ''}
-      <div class="row mt8">
-        <button class="btn sm ghost" onclick="genBind('${c.id}')">📱 生成绑定码</button>
-        <button class="btn sm ${c.paused ? 'ok' : 'warn'}" onclick="togglePause('${c.id}',${!c.paused})">${c.paused ? '恢复计分' : '⏸️ 暂停计（生病）'}</button>
-        <button class="btn sm ghost" onclick="unbindChild('${c.id}')">🔓 解绑设备（${c.devices || 0}）</button>
-        <button class="btn sm ghost" onclick="editChild('${c.id}')">✏️ 编辑</button>
-        <button class="btn sm bad" onclick="deleteChild('${c.id}')">🗑️ 删除</button>
+      ${c.pausedDays >= 7 ? `<div class="warnbox mt8">暂停计已开启 ${c.pausedDays} 天，孩子恢复后记得关闭。</div>` : ''}
+      ${pendingApp ? `
+        <div class="milestone-alert mt8">
+          <div class="ms-head">${ic('trophy', 'sm')}<span>学期大奖申请</span></div>
+          <p>${esc(pendingApp.note)}</p>
+          <div class="row mt8"><button class="btn sm ok" onclick="decideMilestone('${c.id}','approve')">通过</button><button class="btn sm bad" onclick="decideMilestone('${c.id}','reject')">驳回</button></div>
+        </div>` : ''}
+      <div class="kid-actions-primary">
+        <button class="btn sm ghost" onclick="genBind('${c.id}')">${ic('smartphone', 'sm')}<span>绑定码</span></button>
+        <button class="btn sm ${c.paused ? 'ok' : 'ghost'}" onclick="togglePause('${c.id}',${!c.paused})">${ic(c.paused ? 'play' : 'pause', 'sm')}<span>${c.paused ? '恢复计分' : '暂停计'}</span></button>
+      </div>
+      <div class="kid-actions-secondary">
+        <button class="btn-link" onclick="unbindChild('${c.id}')">${ic('logOut', 'sm')}<span>解绑设备(${c.devices || 0})</span></button>
+        <button class="btn-link" onclick="editChild('${c.id}')">${ic('edit', 'sm')}<span>编辑</span></button>
+        <button class="btn-link danger" onclick="deleteChild('${c.id}')">${ic('trash', 'sm')}<span>删除</span></button>
       </div>
     </div>`;
-  }).join('') + `
-    <div class="card">
-      <h3>➕ 添加孩子</h3>
-      <div class="row"><input id="nc_name" placeholder="名字" style="margin-top:0"><input id="nc_grade" placeholder="年级" style="margin-top:0"></div>
-      <button class="btn" onclick="addChild()">添加</button>
+  }).join('');
+  return `
+    ${parentTodoBanner()}
+    ${sharedGoalCardHtml(fam.sharedGoal, 'parent')}
+    ${kidsHtml || `<div class="empty-calm">${ic('users', 'lg')}<span>还没有添加孩子档案，先在下方创建一位吧。</span></div>`}
+    <div class="section-flat mt16">
+      <h3 class="section-heading"><span class="h3-ic">${ic('plus')}添加孩子</span></h3>
+      <div class="form-grid-2">
+        <input id="nc_name" placeholder="名字" style="margin-top:0">
+        <input id="nc_grade" placeholder="年级（如 G4）" style="margin-top:0">
+      </div>
+      <button class="btn ghost mt8" onclick="addChild()">添加档案</button>
     </div>`;
 }
 function editChild(childId) {
@@ -1651,20 +2301,36 @@ async function decideMilestone(childId, decision) {
 }
 
 function parentInbox() {
-  let any = false;
-  const html = fam.children.map(c => c.pending.filter(e => e.status === 'pending').map(e => {
-    any = true;
-    return `<div class="card">
-      <h3>${esc(c.name)} · ${esc(e.label)} <span class="badge a">+${e.points}</span></h3>
-      <div class="lead">${esc(e.note || '（无说明）')} · ${fmt(e.ts)}</div>
-      ${e.hasPhoto ? `<img class="photo-thumb" data-photo-id="${esc(e.id)}" alt="正在加载照片证据">` : '<div class="muted-line">无照片佐证</div>'}
-      <div class="row mt8">
-        <button class="btn sm ok" data-review-id="${e.id}" onclick="approve('${e.id}','approve')">✅ 通过 +${e.points}</button>
-        <button class="btn sm bad" data-review-id="${e.id}" onclick="approve('${e.id}','reject')">❌ 驳回</button>
+  const items = [];
+  (fam.children || []).forEach(c => (c.pending || []).filter(e => e.status === 'pending').forEach(e => items.push({ c, e })));
+  if (!items.length) {
+    return `<div class="page-intro">
+      <div class="page-kicker">守护人鉴定</div>
+      <h2 class="page-title">待审核申报</h2>
+    </div>
+    <div class="empty-calm">${ic('check', 'lg')}<span>没有待审核的申报，清净～</span></div>`;
+  }
+  return `
+    <div class="page-intro">
+      <div class="page-kicker">守护人鉴定 · 共 ${items.length} 条待处理</div>
+      <h2 class="page-title">待审核申报</h2>
+    </div>
+    ${items.map(({ c, e }) => `
+    <div class="review-card">
+      <div class="review-head">
+        <div class="t">
+          <div class="n">${esc(c.name)} · ${esc(e.label)}</div>
+          <div class="s">${fmt(e.ts)}</div>
+        </div>
+        <span class="badge a">+${e.points}</span>
       </div>
-    </div>`;
-  }).join('')).join('');
-  return any ? html : '<div class="card"><div class="muted-line">没有待审核的申报，清净～</div></div>';
+      <div class="review-note">${esc(e.note || '（无说明）')}</div>
+      ${e.hasPhoto ? `<img class="photo-thumb" data-photo-id="${esc(e.id)}" alt="正在加载照片证据">` : '<div class="muted-line">无照片佐证</div>'}
+      <div class="review-actions">
+        <button class="btn sm ok" data-review-id="${e.id}" onclick="approve('${e.id}','approve')">${ic('check', 'sm')}<span>通过 +${e.points}</span></button>
+        <button class="btn sm bad" data-review-id="${e.id}" onclick="approve('${e.id}','reject')">${ic('x', 'sm')}<span>驳回</span></button>
+      </div>
+    </div>`).join('')}`;
 }
 async function approve(id, decision) {
   if (decision === 'reject') {
@@ -1683,23 +2349,26 @@ async function approve(id, decision) {
 }
 
 function parentOps() {
+  const kids = fam.children || [];
   return `
-    <div class="card">
-      <h3>✏️ 手动加减分</h3>
-      ${fam.children.map(c => `
-        <div class="item">
-          <div class="t"><div class="n">${esc(c.name)}（当前 ${c.intimacy}）</div></div>
-          <button class="btn sm" onclick="manual('${c.id}', 1)">加分</button>
-          <button class="btn sm bad" onclick="manual('${c.id}', -1)">减分</button>
-        </div>`).join('')}
+    <div class="section-flat first-flat">
+      <h3 class="section-heading"><span class="h3-ic">${ic('sliders')}手动加减分</span></h3>
+      ${kids.map(c => `
+        <div class="action-row">
+          <div class="t"><div class="n">${esc(c.name)}</div><div class="s">当前羁绊 ${c.intimacy} 分</div></div>
+          <div class="row-btns">
+            <button class="btn sm ok" onclick="manual('${c.id}', 1)">加分</button>
+            <button class="btn sm ghost" onclick="manual('${c.id}', -1)">减分</button>
+          </div>
+        </div>`).join('') || '<div class="muted-line">先去总览添加孩子</div>'}
     </div>
-    <div class="card">
-      <h3>📣 录入投诉</h3>
-      <div class="warnbox">投诉次数不限，扣分可自定义（1~200）；当月存在未取消的投诉，则当月无投诉奖作废。误录可「取消」退分（留痕），或彻底删除（需 PIN）。</div>
-      ${fam.children.map(c => `
-        <div class="item">
-          <div class="t"><div class="n">${esc(c.name)}</div><div class="s">本月有效投诉 ${activeComplaintCount(c)} 条 · 默认扣 ${c.rules.complaint} 分</div></div>
-          <button class="btn sm bad" onclick="openComplaint('${c.id}')">➕ 录入投诉</button>
+    <div class="section-flat mt16">
+      <h3 class="section-heading"><span class="h3-ic">${ic('alertCircle')}录入投诉</span></h3>
+      <div class="warnbox">扣分可自定义（1~200）；当月存在未取消的投诉，当月无投诉奖作废。误录可「取消退分」留痕，或彻底删除（需 PIN）。</div>
+      ${kids.map(c => `
+        <div class="action-row">
+          <div class="t"><div class="n">${esc(c.name)}</div><div class="s">本月有效 ${activeComplaintCount(c)} 条 · 默认扣 ${c.rules.complaint} 分</div></div>
+          <button class="btn sm bad" onclick="openComplaint('${c.id}')">${ic('plus', 'sm')}<span>录入</span></button>
         </div>
         ${complaintRecords(c)}`).join('')}
     </div>`;
@@ -1737,20 +2406,24 @@ function activeComplaintCount(c) {
 function complaintRecords(c) {
   const list = (c.complaints || []).slice().reverse().slice(0, 10);
   if (!list.length) return '';
-  return list.map(x => {
+  return `<div class="sub-records">${list.map(x => {
     const srcName = x.src === 'teacher' ? '老师' : x.src === 'grandparent' ? '爷爷奶奶' : (x.srcName || '其他');
     return `
-    <div class="item" style="padding-left:12px">
-      <div class="t"><div class="n">${esc(srcName)}投诉 −${x.delta}${x.reason ? '：' + esc(x.reason) : ''}</div><div class="s">${fmt(x.ts)}${x.status === 'cancelled' ? ' · 已取消（分已退）' : ''}</div></div>
+    <div class="sub-row">
+      <div class="t"><div class="n">${esc(srcName)} · −${x.delta}${x.reason ? '：' + esc(x.reason) : ''}</div><div class="s">${fmt(x.ts)}${x.status === 'cancelled' ? ' · 已取消（分已退）' : ''}</div></div>
       ${x.status === 'active' ? `
-        <button class="btn sm ghost" onclick="editComplaint('${c.id}','${x.id}')">改</button>
-        <button class="btn sm ok" onclick="cancelComplaint('${c.id}','${x.id}')">取消退分</button>
-        <button class="btn sm bad" onclick="delComplaint('${c.id}','${x.id}')">删除</button>` : ''}
+        <div class="row-btns">
+          <button class="btn-link" onclick="editComplaint('${c.id}','${x.id}')">改</button>
+          <button class="btn-link ok" onclick="cancelComplaint('${c.id}','${x.id}')">退分</button>
+          <button class="btn-link danger" onclick="delComplaint('${c.id}','${x.id}')">删</button>
+        </div>` : '<span class="badge">已退</span>'}
     </div>`;
-  }).join('');
+  }).join('')}</div>`;
 }
 async function manual(childId, sign) {
-  const quick = (fam.customRules || []).filter(r => sign > 0 ? r.delta > 0 : r.delta < 0);
+  const kid = (fam.children || []).find(x => x.id === childId);
+  const srcRules = (kid && Array.isArray(kid.customRules) && kid.customRules.length) ? kid.customRules : (fam.customRules || []);
+  const quick = srcRules.filter(r => sign > 0 ? r.delta > 0 : r.delta < 0);
   openModal(`<h3>手动${sign > 0 ? '加' : '减'}分</h3>
     ${quick.length ? `<div class="lead">快捷项（按设置里配置的分值直接记）：</div>${quick.map(r => `<button class="btn ghost" onclick="quickRule('${childId}','${r.id}')">${esc(r.name)}（${r.delta > 0 ? '+' : ''}${r.delta}）</button>`).join('')}` : ''}
     <label>自定义分值</label><input id="mn_n" type="number" min="1">
@@ -1812,27 +2485,42 @@ async function delComplaint(childId, recId) {
 }
 
 function parentRewards() {
+  const fulfillItems = [];
+  (fam.children || []).forEach(c => (c.redemptions || [])
+    .filter(r => (r.status || (r.fulfilled ? 'fulfilled' : 'held')) !== 'fulfilled')
+    .forEach(r => fulfillItems.push({ c, r })));
+  fulfillItems.sort((a, b) => (a.r.status === 'requested' ? -1 : 1) - (b.r.status === 'requested' ? -1 : 1));
+  const rewards = fam.rewards || [];
   return `
-    <div class="card">
-      <h3>🎁 奖励目录</h3>
-      ${fam.rewards.map(r => `
-        <div class="item">
-          <div class="t"><div class="n">${esc(r.name)} <span class="badge">${r.type === 'cash' ? '现金' : r.type === 'ticket' ? '券' : '实物'}</span></div><div class="s">${r.cost} 分 · ${esc(r.desc || '')}</div></div>
-          <button class="btn sm ghost" onclick="editReward('${r.id}')">改</button>
-        </div>`).join('')}
-      <button class="btn ghost" onclick="editReward(null)">➕ 新增奖励</button>
-    </div>
-    <div class="card">
-      <h3>📦 待发放 / 核销确认</h3>
-      <div class="muted-line">「申请核销中」是孩子主动要用的，优先处理；也可以直接主动核销</div>
-      ${fam.children.map(c => c.redemptions.filter(r => (r.status || (r.fulfilled ? 'fulfilled' : 'held')) !== 'fulfilled')
-        .sort((a, b) => (a.status === 'requested' ? -1 : 1) - (b.status === 'requested' ? -1 : 1))
-        .map(r => `
-        <div class="item">
-          <div class="t"><div class="n">${esc(c.name)} · ${esc(r.name)}</div><div class="s">${fmt(r.ts)}${r.type === 'cash' ? ' · 已锁进下月零花钱' : ''}</div></div>
-          ${r.status === 'requested' ? '<span class="badge a">孩子申请核销中</span>' : ''}
+    <div class="section-flat first-flat">
+      <div class="section-head-row">
+        <h3 class="section-heading"><span class="h3-ic">${ic('inbox')}待发放 / 核销</span></h3>
+        ${fulfillItems.length ? `<span class="head-count">${fulfillItems.length} 项</span>` : ''}
+      </div>
+      <div class="muted-line" style="margin-bottom:6px">「申请核销中」是孩子主动要用的，优先处理；也可直接主动核销。</div>
+      ${fulfillItems.length ? fulfillItems.map(({ c, r }) => `
+        <div class="action-row">
+          <div class="t">
+            <div class="n">${esc(c.name)} · ${esc(r.name)}${r.status === 'requested' ? ' <span class="badge a">申请中</span>' : ''}</div>
+            <div class="s">${fmt(r.ts)}${r.type === 'cash' ? ' · 已锁进下月零花钱' : ''}</div>
+          </div>
           <button class="btn sm ok" onclick="fulfill('${r.id}')">已发放</button>
-        </div>`).join('')).join('') || '<div class="muted-line">没有待发放的奖励</div>'}
+        </div>`).join('') : `<div class="empty-calm">${ic('check', 'sm')}<span>没有待发放的奖励。</span></div>`}
+    </div>
+    <div class="section-flat mt16">
+      <div class="section-head-row">
+        <h3 class="section-heading"><span class="h3-ic">${ic('gift')}奖励目录</span></h3>
+        <button class="btn sm ghost" onclick="editReward(null)">${ic('plus', 'sm')}<span>新增</span></button>
+      </div>
+      ${rewards.map(r => `
+        <div class="action-row">
+          <div class="row-orb ${r.type === 'cash' ? 'gold' : r.type === 'ticket' ? 'teal' : ''}">${ic(r.type === 'cash' ? 'wallet' : r.type === 'ticket' ? 'gift' : 'sparkles', 'sm')}</div>
+          <div class="t">
+            <div class="n">${esc(r.name)} <span class="badge">${r.type === 'cash' ? '现金' : r.type === 'ticket' ? '券' : '实物'}</span></div>
+            <div class="s">${r.cost} 分${r.desc ? ' · ' + esc(r.desc) : ''}</div>
+          </div>
+          <button class="btn sm ghost" onclick="editReward('${r.id}')">改</button>
+        </div>`).join('') || '<div class="muted-line">还没有奖励，点击右上角新增。</div>'}
     </div>`;
 }
 function editReward(id) {
@@ -1867,21 +2555,28 @@ async function fulfill(id) {
 
 function parentLedger() {
   const mk = curMonthKey();
-  return `<div class="card">
-    <h3>📒 账本（每笔留痕，当月可撤销）</h3>
-    <div class="muted-line" style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span>撤销会反向调整羁绊/心光并留下对冲记录；心光可回退，但灵伴五维成长点不回收。系统结算与跨月账目不可撤销。</span><button class="btn sm ghost" onclick="openMonthly()">📊 历史月报</button></div>
-    ${fam.ledger.slice(0, 100).map(l => {
-      const canUndo = !l.reversed && l.by !== 'system' && l.ts && l.ts.startsWith(mk) && l.childName;
+  return `<div class="section-flat first-flat">
+    <div class="section-head-row">
+      <h3 class="section-heading"><span class="h3-ic">${ic('wallet')}账本</span></h3>
+      <button class="btn sm ghost" onclick="openMonthly()">${ic('barChart', 'sm')}<span>历史月报</span></button>
+    </div>
+    <div class="muted-line" style="margin-bottom:8px">每笔留痕，当月可撤销（反向调分并留对冲记录；灵伴成长点不回收）。系统结算与跨月账目不可撤销。</div>
+    ${(fam.ledger || []).slice(0, 100).map(l => {
+      const canUndo = !l.reversed && !l.noUndo && l.by !== 'system' && l.ts && l.ts.startsWith(mk) && l.childName;
+      const cls = l.delta > 0 ? 'pos' : l.delta < 0 ? 'neg' : 'zero';
       return `
-      <div class="item">
-        <div class="t"><div class="n">${l.childName ? esc(l.childName) + ' · ' : ''}${esc(l.reason)}</div><div class="s">${fmt(l.ts)} · ${l.by === 'parent' ? '家长' : l.by === 'child' ? '孩子' : '系统'}</div></div>
-        ${canUndo ? `<button class="btn sm ghost" onclick="undoLedger('${l.id}')">撤销</button>` : l.reversed ? '<span class="badge r">已撤销</span>' : ''}
-        <div style="text-align:right">
-          <div style="font-weight:700;color:${l.delta > 0 ? 'var(--ok)' : l.delta < 0 ? 'var(--bad)' : 'var(--muted)'}">${l.delta > 0 ? '+' + l.delta : l.delta === 0 ? '·' : l.delta}</div>
+      <div class="action-row ledger-line">
+        <div class="t">
+          <div class="n">${l.childName ? esc(l.childName) + ' · ' : ''}${esc(l.reason)}</div>
+          <div class="s">${fmt(l.ts)} · ${l.by === 'parent' ? '家长' : l.by === 'child' ? '孩子' : '系统'}${l.reversed ? ' · 已撤销' : ''}</div>
+        </div>
+        ${canUndo ? `<button class="btn-link" onclick="undoLedger('${l.id}')">${ic('undo', 'sm')}<span>撤销</span></button>` : l.reversed ? '<span class="badge r">已撤销</span>' : ''}
+        <div class="ledger-amt">
+          <div class="amt ${cls}">${l.delta > 0 ? '+' + l.delta : l.delta === 0 ? '·' : l.delta}</div>
           ${typeof l.after === 'number' ? `<div class="s">余 ${l.after}</div>` : ''}
         </div>
       </div>`;
-    }).join('') || '<div class="muted-line">还没有记录</div>'}
+    }).join('') || `<div class="empty-calm">${ic('wallet', 'lg')}<span>还没有账本记录。</span></div>`}
   </div>`;
 }
 async function undoLedger(id) {
@@ -1900,60 +2595,73 @@ function parentSettings() {
   const rc = fam.children.find(x => x.id === rulesChildId) || fam.children[0];
   const rl = rc ? rc.rules : fam.rules;
   return `
-    <div class="card">
-      <h3>⚙️ 分值规则（每个孩子独立设置）</h3>
-      <div class="tabs" style="margin-bottom:8px">
-        ${fam.children.map(x => `<div class="tab ${x.id === rulesChildId ? 'on' : ''}" onclick="rulesChildId='${x.id}';renderParent()">${esc(x.name)}</div>`).join('')}
+    <div class="section-flat first-flat">
+      <h3 class="section-heading"><span class="h3-ic">${ic('sliders')}分值规则</span></h3>
+      <div class="seg-tabs">
+        ${fam.children.map(x => `<button type="button" class="seg-tab ${x.id === rulesChildId ? 'on' : ''}" onclick="rulesChildId='${x.id}';renderParent()">${esc(x.name)}</button>`).join('')}
       </div>
       ${rc ? `
-      ${[['feed', '每日作业投喂'], ['streak', '连续7天奖励'], ['quiz', '默写/出门测奖励'], ['exam', '考试奖励'], ['examMin', '考试门槛（分）'], ['quizMin', '默写门槛（%）'], ['pride', '自豪/假期成就'], ['noComplaint', '当月无投诉奖'], ['complaint', '投诉扣分']].map(([k, n]) => `
-        <label>${n}</label><input id="rl_${k}" type="number" value="${rl[k] !== undefined ? rl[k] : fam.rules[k]}">`).join('')}
-      <div class="muted-line">只对 ${esc(rc.name)} 生效；保存属敏感操作，需输入 PIN 确认</div>
+      <div class="form-grid-2">
+        ${[['feed', '每日作业投喂'], ['streak', '连续7天奖励'], ['quiz', '默写/出门测奖励'], ['exam', '考试奖励'], ['examMin', '考试门槛（分）'], ['quizMin', '默写门槛（%）'], ['pride', '自豪/假期成就'], ['noComplaint', '当月无投诉奖'], ['complaint', '投诉扣分']].map(([k, n]) => `
+          <div><label>${n}</label><input id="rl_${k}" type="number" value="${rl[k] !== undefined ? rl[k] : fam.rules[k]}"></div>`).join('')}
+      </div>
+      <div class="muted-line mt8">仅对 ${esc(rc.name)} 生效；保存属敏感操作，需输入 PIN 确认。</div>
       <button class="btn" onclick="saveRules()">保存 ${esc(rc.name)} 的规则</button>` : '<div class="muted-line">先添加孩子</div>'}
     </div>
-    <div class="card">
-      <h3>➕ 自定义快捷加减分项（${rc ? esc(rc.name) : ''}专属）</h3>
-      <div class="muted-line">在「手动加减分」时一键选用，分值可正可负</div>
+    <div class="section-flat mt16">
+      <h3 class="section-heading"><span class="h3-ic">${ic('plus')}自定义快捷项${rc ? `（${esc(rc.name)}）` : ''}</span></h3>
+      <div class="muted-line" style="margin-bottom:6px">手动加减分时一键选用，分值可正可负。</div>
       ${rc && (rc.customRules || []).length ? rc.customRules.map(r => `
-        <div class="item">
+        <div class="action-row ledger-line">
           <div class="t"><div class="n">${esc(r.name)}</div><div class="s">${r.delta > 0 ? '+' : ''}${r.delta} 分</div></div>
-          <button class="btn sm bad" onclick="delCustomRule('${r.id}')">删除</button>
-        </div>`).join('') : '<div class="muted-line">还没有自定义项</div>'}
-      <div class="row"><input id="cr_n" placeholder="项目名称" style="margin-top:0"><input id="cr_d" type="number" placeholder="分值（可负）" style="margin-top:0"><button class="btn sm" onclick="addCustomRule()">添加</button></div>
+          <button class="btn-link danger" onclick="delCustomRule('${r.id}')">${ic('trash', 'sm')}<span>删除</span></button>
+        </div>`).join('') : '<div class="muted-line" style="margin-bottom:8px">还没有自定义项</div>'}
+      <div class="form-inline-add mt8"><input id="cr_n" placeholder="项目名称" style="margin-top:0"><input id="cr_d" type="number" placeholder="分值" style="margin-top:0;width:88px;flex:none"><button class="btn sm ghost" onclick="addCustomRule()">添加</button></div>
     </div>
-    <div class="card">
-      <h3>🏫 基础配置</h3>
-      <label>月初羁绊</label><input id="cf_init" type="number" value="${c.initialIntimacy}">
-      <label>基础零花钱（下月零花钱 = 基础 + 锁定加成）</label><input id="cf_base" type="number" value="${c.baseAllowance}">
+    <div class="section-flat mt16">
+      <h3 class="section-heading"><span class="h3-ic">${ic('settings')}基础配置</span></h3>
+      <div class="form-grid-2">
+        <div><label>月初羁绊</label><input id="cf_init" type="number" value="${c.initialIntimacy}"></div>
+        <div><label>基础零花钱</label><input id="cf_base" type="number" value="${c.baseAllowance}"></div>
+      </div>
       <label>投喂时段（小时，假期模式自动全天）</label>
-      <div class="row"><input id="cf_sh" type="number" value="${c.feedWindow.startHour}" style="margin-top:0"><span>点 至</span><input id="cf_eh" type="number" value="${c.feedWindow.endHour}" style="margin-top:0"><span>点</span></div>
-      <label>每周加分上限（0 = 不限制）</label><input id="cf_cap" type="number" value="${c.weeklyCap}">
-      <label>每日对战场次上限</label><input id="cf_bt" type="number" value="${c.battleDailyLimit}">
-      <label>随机奇遇概率（0~1，0 = 关闭，如 0.12 = 12%）</label><input id="cf_rev" type="number" min="0" max="1" step="0.01" value="${c.randomEventChance !== undefined ? c.randomEventChance : 0.12}">
-      <label>学期名称</label><input id="cf_semn" value="${esc(c.semester.name)}">
-      <label>开学日期（到日自动开新学期，留空则手动）</label><input id="cf_semd" type="date" value="${c.semester.startDate || ''}">
+      <div class="form-window-row"><input id="cf_sh" type="number" value="${c.feedWindow.startHour}" style="margin-top:0"><span>点 至</span><input id="cf_eh" type="number" value="${c.feedWindow.endHour}" style="margin-top:0"><span>点</span></div>
+      <div class="form-grid-2">
+        <div><label>每周加分上限（0=不限）</label><input id="cf_cap" type="number" value="${c.weeklyCap}"></div>
+        <div><label>每日对战场次上限</label><input id="cf_bt" type="number" value="${c.battleDailyLimit}"></div>
+      </div>
+      <label>随机奇遇概率（0~1，0=关闭，如 0.12 = 12%）</label><input id="cf_rev" type="number" min="0" max="1" step="0.01" value="${c.randomEventChance !== undefined ? c.randomEventChance : 0.12}">
+      <label>缺席陪伴模式</label>
+      <select id="cf_abs">
+        <option value="mercy" ${(c.absenceMode !== 'strict') ? 'selected' : ''}>温和模式（推荐：不扣分、不进休眠茧）</option>
+        <option value="strict" ${(c.absenceMode === 'strict') ? 'selected' : ''}>严格模式（3 天未投喂 −10 羁绊，5 天进休眠茧，唤醒免费）</option>
+      </select>
+      <div class="form-grid-2">
+        <div><label>学期名称</label><input id="cf_semn" value="${esc(c.semester.name)}"></div>
+        <div><label>开学日期</label><input id="cf_semd" type="date" value="${c.semester.startDate || ''}"></div>
+      </div>
       <button class="btn" onclick="saveConfig()">保存配置</button>
-      <button class="btn ghost" onclick="toggleHoliday()">${c.holidayMode ? '🏖️ 关闭假期模式' : '🏖️ 开启假期模式'}</button>
+      <button class="btn ghost" onclick="toggleHoliday()">${ic('sun', 'sm')}<span>${c.holidayMode ? '关闭假期模式' : '开启假期模式'}</span></button>
     </div>
-    <div class="card">
-      <h3>🔔 结算与月报</h3>
-      <div class="muted-line">月度结算每月1号自动执行（无投诉奖发放+羁绊重置），手动仅用于纠错</div>
+    <div class="section-flat mt16">
+      <h3 class="section-heading"><span class="h3-ic">${ic('award')}结算与月报</span></h3>
+      <div class="muted-line" style="margin-bottom:6px">月度结算每月 1 号自动执行，手动仅用于纠错。</div>
+      <button class="btn ok" onclick="showReport()">${ic('fileText', 'sm')}<span>生成月报（可复制发微信）</span></button>
       <button class="btn ghost" onclick="settleMonth()">手动触发月度结算</button>
-      <button class="btn warn" onclick="settleSemester()">🎓 学期结算（灵伴毕业进图鉴）</button>
-      <button class="btn ok" onclick="showReport()">📄 生成月报（可复制发微信）</button>
+      <button class="btn warn" onclick="settleSemester()">学期结算（灵伴毕业进图鉴）</button>
     </div>
-    <div class="card">
-      <h3>🔐 修改 PIN</h3>
-      <div class="muted-line">初始 PIN 是 1234；首次登录已强制修改。忘了 PIN 可在登录页用密保问题找回</div>
-      <div class="row"><input id="pc_old" type="password" placeholder="旧 PIN" style="margin-top:0"><input id="pc_new" type="password" placeholder="新 PIN（4-8位数字）" style="margin-top:0"></div>
-      <button class="btn" onclick="changePin()">修改</button>
+    <div class="section-flat mt16">
+      <h3 class="section-heading"><span class="h3-ic">${ic('key')}修改 PIN</span></h3>
+      <div class="muted-line" style="margin-bottom:6px">忘了 PIN 可在登录页用密保问题找回。</div>
+      <div class="form-grid-2"><input id="pc_old" type="password" placeholder="旧 PIN" style="margin-top:0"><input id="pc_new" type="password" placeholder="新 PIN（4-8位）" style="margin-top:0"></div>
+      <button class="btn ghost mt8" onclick="changePin()">更新 PIN</button>
     </div>
-    <div class="card">
-      <h3>🛡️ 密保问题（找回密码/PIN）</h3>
-      <div class="muted-line">${fam.securityQ ? '当前问题：' + esc(fam.securityQ) : '还没设置！忘记密码时只能靠它自助找回，强烈建议设置'}</div>
+    <div class="section-flat mt16">
+      <h3 class="section-heading"><span class="h3-ic">${ic('shield')}密保问题</span></h3>
+      <div class="muted-line">${fam.securityQ ? '当前问题：' + esc(fam.securityQ) : '尚未设置，强烈建议补充以便忘记密码时自助找回。'}</div>
       <label>密保问题</label><input id="sq_q" value="${esc(fam.securityQ || '')}" maxlength="60" placeholder="例如 我的小学叫什么">
       <label>密保答案</label><input id="sq_a" maxlength="60" placeholder="${fam.securityQ ? '留空表示不修改答案' : '答案（不分大小写）'}">
-      <button class="btn" onclick="saveSecurity()">保存密保</button>
+      <button class="btn ghost mt8" onclick="saveSecurity()">保存密保</button>
     </div>`;
 }
 async function saveSecurity() {
@@ -1989,6 +2697,7 @@ async function saveConfig() {
       feedWindow: { startHour: +$('#cf_sh').value, endHour: +$('#cf_eh').value },
       weeklyCap: +$('#cf_cap').value, battleDailyLimit: +$('#cf_bt').value,
       randomEventChance: +$('#cf_rev').value,
+      absenceMode: $('#cf_abs') ? $('#cf_abs').value : 'mercy',
       semesterName: $('#cf_semn').value, semesterStartDate: $('#cf_semd').value
     });
     if (r.error) return toast(r.error, true);

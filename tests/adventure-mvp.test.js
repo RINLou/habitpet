@@ -43,7 +43,7 @@ async function api(path, body, token) {
     const diffDay = adventure.COMPANION_ARCS[sid].differenceDay;
     return ['meet', 'difference', 'resolve'].every((phase, index) => adventure.companionBeatFor(childForArc, adventure.NODE_CATALOG[index === 0 ? 0 : index === 1 ? diffDay - 1 : 6]).phase === phase);
   });
-  ok('八只普通灵伴均有三段关系入口', allArcEntries);
+  ok('十只灵伴（含隐藏神兽）均有三段关系入口', allArcEntries && Object.keys(adventure.COMPANION_ARCS).length === 10);
 })();
 
 // 三章主线：每章七日、完成后显式点亮下一章；全程不改变数值。
@@ -51,10 +51,11 @@ async function api(path, body, token) {
   const child = { id: 'campaign-child', pet: { speciesId: 'volt' }, xp: 31, intimacy: 188 };
   const before = { xp: child.xp, intimacy: child.intimacy };
   let dayNo = 0;
+  const dateOfDay = n => new Date(Date.UTC(2026, 1, n)).toISOString().slice(0, 10);
   adventure.CHAPTERS.forEach((chapter, chapterIndex) => {
     chapter.nodes.forEach((node, nodeIndex) => {
       dayNo++;
-      const today = `2026-02-${String(dayNo).padStart(2, '0')}`;
+      const today = dateOfDay(dayNo);
       child.feedDate = today;
       const choice = node.choices[nodeIndex === chapter.nodes.length - 1 ? 0 : nodeIndex % 2];
       const result = adventure.explore(child, node.id, today, choice.id);
@@ -63,15 +64,15 @@ async function api(path, body, token) {
     const state = adventure.ensureState(child);
     ok(`${chapter.title} 结语与章节记录落盘`, state.chapterId === chapter.id && state.chapterCompletedAt && state.chapterCompletions.some(x => x.chapterId === chapter.id) && state.chapterEndings.some(x => x.chapterId === chapter.id));
     if (chapterIndex < adventure.CHAPTERS.length - 1) {
-      const advanced = adventure.advanceChapter(child, `2026-02-${String(dayNo).padStart(2, '0')}`);
+      const advanced = adventure.advanceChapter(child, dateOfDay(dayNo));
       ok(`${chapter.title} 可显式点亮下一章`, advanced.ok && advanced.chapter.id === adventure.CHAPTERS[chapterIndex + 1].id);
     }
   });
-  const nCh = adventure.CHAPTERS.length;   // v12 合并版：四章 28 天
+  const nCh = adventure.CHAPTERS.length;   // v13.2: 六章 42 天（第一部 3 章 + 第二部 3 章）
   const nDays = nCh * 7;
-  const nextDay = `2026-03-01`;   // 主线最后一天 2026-02-28 的次日
-  const view = adventure.adventureView(child, `2026-02-${String(dayNo + 1).padStart(2, '0')}`);
-  ok(`四章${nDays}日主线全部完成`, view.campaign.completed && view.campaign.completedChapters.length === nCh && view.story.lorePages.length === nDays && view.story.chapterEndings.length === nCh);
+  const nextDay = dateOfDay(dayNo + 1);
+  const view = adventure.adventureView(child, nextDay);
+  ok(`${nCh}章${nDays}日主线全部完成`, view.campaign.completed && view.campaign.completedChapters.length === nCh && view.story.lorePages.length === nDays && view.story.chapterEndings.length === nCh && view.story.choices.length === nDays);
   ok('终章后不再允许点亮下一章', !!adventure.advanceChapter(child, nextDay).error);
   const revisitDay = nextDay;
   child.feedDate = revisitDay;
@@ -83,7 +84,7 @@ async function api(path, body, token) {
   ok('终章后可回访首章签名地点并推进伙伴灯火', revisit.ok && afterRevisit.weeklyQuest && afterRevisit.weeklyQuest.tasks.find(t => t.id === 'signature-lamp').done);
   const echoTask = afterRevisit.weeklyQuest && afterRevisit.weeklyQuest.tasks.find(t => t.id === 'echo-1');
   ok('回声邮局首发目标为一次奇遇', !!echoTask && echoTask.target === 1);
-  ok('三章主线不改变数值', child.xp === before.xp && child.intimacy === before.intimacy);
+  ok('主线推进全程不改变数值', child.xp === before.xp && child.intimacy === before.intimacy);
 })();
 
 (async () => {

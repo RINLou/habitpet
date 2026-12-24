@@ -55,10 +55,10 @@ const R = { projectedViewFields: false, cachedViews: false, lastStatePersisted: 
   // —— 场景1b：星图冒险本地投影（AdventureMod 同源四章 + 剧情收藏字段） ——
   const adv1 = me1 && me1.adventure;
   R.adventureStoryProjection = !!(adv1 && adv1.chapter && adv1.chapter.title === '第一章·熄灭的七盏灵灯'
-    && adv1.campaign && adv1.campaign.totalChapters === 4
+    && adv1.campaign && adv1.campaign.totalChapters === 6
     && adv1.nodes && adv1.nodes.length === 7 && adv1.nodes[0].choices && adv1.nodes[0].choices[0].id === 'record-promise'
     && adv1.story && Array.isArray(adv1.story.lorePages));
-  ok('本地投影冒险视图(四章主线/首章分支/剧情收藏字段)', R.adventureStoryProjection);
+  ok('本地投影冒险视图(六章主线/首章分支/剧情收藏字段)', R.adventureStoryProjection);
 
   // —— 场景1c：v9 任务板/赛季Boss/出战配置/遭遇图鉴 本地投影 ——
   const v9a = me1;

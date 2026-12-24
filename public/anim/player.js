@@ -13,7 +13,7 @@
 //     旧链路永远不会清掉新链路的定时器；页面隐藏时靠安全超时收尾，不泄漏
 (function () {
   'use strict';
-  var BASE = '/anim/firam/';
+  var BASE = './anim/firam/';
   var activeSid = 'firam';
   var ANIMATED_SPECIES = { firam: true, volt: true, tidal: true, night: true, luna: true, mount: true, thorn: true, rime: true };
   var DEFAULT_STAGE = 'adult'; // 契约未加载时的保守缺省（与 contract.canonicalStage 一致）
@@ -22,9 +22,9 @@
   var contract = null;
   var contracts = {};
   var loadPromises = {};
-  var imgCache = {};        // action -> { imgs:[Image], c:actionCfg }
-  var failedActions = {};   // action -> true（本会话不再尝试）
-  var animDisabled = false; // 任一动作失败后本会话全局禁用
+  var imgCacheBySid = {};   // sid -> { action -> { imgs:[Image], c:actionCfg } }（防跨物种串皮）
+  var failedBySid = {};     // sid -> { action -> true }（按物种隔离）
+  var animDisabled = false; // 任一动作失败后本会话全局禁用（维持单测契约）
   var reduceMotion = false;
   var lowPerf = false;
 
@@ -46,10 +46,11 @@
 
   function loadContract(sid) {
     sid = sid || activeSid;
-    if (contracts[sid]) { activeSid = sid; BASE = '/anim/' + sid + '/'; contract = contracts[sid]; return Promise.resolve(contract); }
-    if (loadPromises[sid]) return loadPromises[sid];
-    if (activeSid !== sid) { activeSid = sid; BASE = '/anim/' + sid + '/'; imgCache = {}; }
-    loadPromises[sid] = fetch(BASE + 'contract.json', { cache: 'no-cache' })
+    var base = './anim/' + sid + '/';
+    if (contracts[sid]) { activeSid = sid; BASE = base; contract = contracts[sid]; return Promise.resolve(contract); }
+    if (loadPromises[sid]) { activeSid = sid; BASE = base; return loadPromises[sid]; }
+    activeSid = sid; BASE = base;
+    loadPromises[sid] = fetch(base + 'contract.json', { cache: 'no-cache' })
       .then(function (r) { return r.json(); })
       .then(function (j) { contracts[sid] = j; if (activeSid === sid) contract = j; return j; })
       .catch(function () { if (activeSid === sid) contract = null; return null; });
@@ -62,14 +63,18 @@
     return (FALLBACK_PRIORITY[name] !== undefined) ? FALLBACK_PRIORITY[name] : 0;
   }
 
-  function loadImages(action) {
-    if (failedActions[action]) return Promise.reject(new Error('action unavailable: ' + action));
-    if (imgCache[action]) return Promise.resolve(imgCache[action]);
-    return loadContract(activeSid).then(function (c) {
+  function loadImages(action, sid) {
+    sid = sid || activeSid;
+    var base = './anim/' + sid + '/';
+    if (!imgCacheBySid[sid]) imgCacheBySid[sid] = {};
+    if (!failedBySid[sid]) failedBySid[sid] = {};
+    if (failedBySid[sid][action]) return Promise.reject(new Error('action unavailable: ' + action));
+    if (imgCacheBySid[sid][action]) return Promise.resolve(imgCacheBySid[sid][action]);
+    return loadContract(sid).then(function (c) {
       if (!c || !c.actions[action]) return null;
       var a = c.actions[action];
       var urls = [];
-      for (var i = 0; i < a.frames; i++) urls.push(BASE + action + '/frame-' + i + '.png');
+      for (var i = 0; i < a.frames; i++) urls.push(base + action + '/frame-' + i + '.png');
       return Promise.all(urls.map(function (u) {
         return new Promise(function (res, rej) {
           var im = new Image();
@@ -78,8 +83,8 @@
           im.src = u;
         });
       })).then(function (imgs) {
-        imgCache[action] = { imgs: imgs, c: a };
-        return imgCache[action];
+        imgCacheBySid[sid][action] = { imgs: imgs, c: a };
+        return imgCacheBySid[sid][action];
       });
     });
   }
@@ -121,8 +126,10 @@
     if (orig) orig.style.display = '';
   }
 
-  function handleLoadFail(el, action, gen) {
-    failedActions[action] = true;
+  function handleLoadFail(el, action, gen, sid) {
+    var key = sid || activeSid;
+    if (!failedBySid[key]) failedBySid[key] = {};
+    failedBySid[key][action] = true;
     if (gen !== playGen) return;            // 已被新播放抢占，不打扰当前链路
     animDisabled = true;                    // 确定性降级：本会话回到纯静态
     playGen++; clearTimer();
@@ -131,8 +138,9 @@
   }
 
   // —— 循环播放（idle / tired / happy 循环段）——
-  function startLoop(el, action, gen) {
-    return loadImages(action).then(function (data) {
+  function startLoop(el, action, gen, sid) {
+    var sp = sid || (el && el.getAttribute && el.getAttribute('data-species')) || activeSid;
+    return loadImages(action, sp).then(function (data) {
       if (!data || gen !== playGen) return;
       var imgs = data.imgs, c = data.c, i = 0;
       setSrc(el, imgs[0]);
@@ -140,12 +148,13 @@
         i = (i + 1) % c.frames;
         setSrc(el, imgs[i]);
       }, 1000 / c.fps, gen);
-    }).catch(function () { handleLoadFail(el, action, gen); });
+    }).catch(function () { handleLoadFail(el, action, gen, sp); });
   }
 
   // —— 单次播放（eat / levelUp），holdLast 则定格末帧 ——
-  function playOnce(el, action, holdLast, gen) {
-    return loadImages(action).then(function (data) {
+  function playOnce(el, action, holdLast, gen, sid) {
+    var sp = sid || (el && el.getAttribute && el.getAttribute('data-species')) || activeSid;
+    return loadImages(action, sp).then(function (data) {
       if (!data || gen !== playGen) return;
       var imgs = data.imgs, c = data.c, i = 0;
       setSrc(el, imgs[0]);
@@ -160,42 +169,45 @@
         // （代次失效或已正常收尾时不碰定时器——否则会误杀后续 idle 循环的定时器）
         setTimeout(function () { if (gen === playGen && !done) clearTimer(); resolve(); }, c.frames * interval + 400);
       });
-    }).catch(function () { handleLoadFail(el, action, gen); });
+    }).catch(function () { handleLoadFail(el, action, gen, sp); });
   }
 
-  function runEvent(el, ev, gen) {
+  function runEvent(el, ev, gen, sid, cObj) {
+    var cRef = cObj || contract;
     if (ev.sequence) {
       var chain = Promise.resolve();
       ev.sequence.forEach(function (a, k) {
         var isLast = k === ev.sequence.length - 1;
         chain = chain.then(function () {
           if (gen !== playGen) return;
-          if (isLast && contract.actions[a] && contract.actions[a].loop) {
-            return startLoop(el, a, gen).then(function () { return wait(1100); });
+          if (isLast && cRef && cRef.actions[a] && cRef.actions[a].loop) {
+            return startLoop(el, a, gen, sid).then(function () { return wait(1100); });
           }
-          return playOnce(el, a, contract.actions[a] && contract.actions[a].holdLastFrame, gen);
+          return playOnce(el, a, cRef && cRef.actions[a] && cRef.actions[a].holdLastFrame, gen, sid);
         });
       });
       return chain;
     }
     var a = ev.action;
-    if (contract.actions[a] && contract.actions[a].loop) {
-      return startLoop(el, a, gen).then(function () { return wait(ev.maxDurationMs || 1500); });
+    if (cRef && cRef.actions[a] && cRef.actions[a].loop) {
+      return startLoop(el, a, gen, sid).then(function () { return wait(ev.maxDurationMs || 1500); });
     }
-    return playOnce(el, a, contract.actions[a] && contract.actions[a].holdLastFrame, gen);
+    return playOnce(el, a, cRef && cRef.actions[a] && cRef.actions[a].holdLastFrame, gen, sid);
   }
 
   // —— 事件播放：代次抢占 + 播完回 idle + 冲刷 pending ——
   function playEvent(el, name) {
-    var ev = contract && contract.events[name];
+    var sid = (el && el.getAttribute && el.getAttribute('data-species')) || activeSid;
+    var cRef = contracts[sid] || contract;
+    var ev = cRef && cRef.events[name];
     if (!ev || animDisabled) return Promise.resolve();
     playGen++; clearTimer();              // 抢占：旧链路（含其定时器）全部失效
     var gen = playGen;
     playing['hero'] = { event: name, priority: eventPriority(name) };
-    return runEvent(el, ev, gen).then(function () {
+    return runEvent(el, ev, gen, sid, cRef).then(function () {
       if (gen !== playGen) return;        // 已被更高优先级事件接管
       delete playing['hero'];
-      return startLoop(el, 'idle', gen).then(function () {
+      return startLoop(el, 'idle', gen, sid).then(function () {
         if (gen !== playGen) return;
         var p = pending['hero'];
         if (p) { delete pending['hero']; return playEvent(el, p.event); }
@@ -216,13 +228,14 @@
       return Promise.resolve();
     }
     return loadContract(sid).then(function (c) {
-      if (!c || (el.getAttribute('data-stage') || '') !== canonicalStage()) {
-        // 契约失败或阶段不符（愿望球/幼体/觉醒）：保持静态，丢弃积压事件防「进化后乱播旧事件」
+      var needStage = (c && c.canonicalStage) || DEFAULT_STAGE;
+      if (!c || (el.getAttribute('data-stage') || '') !== needStage || el.getAttribute('data-species') !== sid) {
+        // 契约失败、阶段不符或挂载前元素物种已变化：保持静态，丢弃积压事件
         delete pending['hero'];
         return;
       }
-      return loadImages('idle').then(function (data) {
-        if (!data || animDisabled) return;                          // 加载失败：静态
+      return loadImages('idle', sid).then(function (data) {
+        if (!data || animDisabled || el.getAttribute('data-species') !== sid) return;  // 加载失败或已切物种：静态
         heroEl = el;
         mountSprite(el, data.imgs[0]);
         var gen = ++playGen;
@@ -275,14 +288,14 @@
       playing: JSON.parse(JSON.stringify(playing)),
       playGen: playGen,
       timerActive: !!currentTimer,
-      failedActions: JSON.parse(JSON.stringify(failedActions)),
+      failedActions: JSON.parse(JSON.stringify(failedBySid[activeSid] || {})),
       animDisabled: animDisabled,
       heroMounted: !!(heroEl && heroEl.querySelector('.pa-sprite'))
     };
   }
   function _testReset() {
     playGen++; clearTimer();
-    contract = null; contracts = {}; loadPromises = {}; activeSid = 'firam'; BASE = '/anim/firam/'; imgCache = {}; failedActions = {};
+    contract = null; contracts = {}; loadPromises = {}; activeSid = 'firam'; BASE = './anim/firam/'; imgCacheBySid = {}; failedBySid = {};
     animDisabled = false; pending = {}; playing = {}; heroEl = null;
   }
 

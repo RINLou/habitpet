@@ -23,6 +23,7 @@ import android.view.Window;
 import android.view.WindowManager;
 import android.view.WindowMetrics;
 import android.webkit.JavascriptInterface;
+import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -34,7 +35,10 @@ import java.io.File;
 // 云端仅作为数据同步与跨端互动服务（file:// 页面跨域 fetch 需 universal access）。
 // v10.1 修复：去标题栏、锁竖屏、viewport 拉伸（file:// 下需 useWideViewPort）、键盘 adjustResize。
 public class MainActivity extends Activity {
-    private WebView webView;
+    private static final int FILE_CHOOSER_REQ = 1001;
+    WebView webView;
+    private EnvBridge envBridge;
+    ValueCallback<Uri[]> filePathCallback;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -73,20 +77,52 @@ public class MainActivity extends Activity {
         }
 
         webView.setWebViewClient(new WebViewClient());
-        webView.setWebChromeClient(new WebChromeClient());
+        webView.setWebChromeClient(new AppChromeClient(this));
         webView.setOverScrollMode(WebView.OVER_SCROLL_NEVER);
         // 只读诊断桥：把系统层真实参数暴露给页面（不改动任何行为，仅用于定位缩放问题）
-        webView.addJavascriptInterface(new EnvBridge(this, webView), "Android");
+        envBridge = new EnvBridge(this, webView);
+        webView.addJavascriptInterface(envBridge, "Android");
         webView.loadUrl("file:///android_asset/www/index.html");
+    }
+
+    // 使用 static + 显式 public 构造器，避免旧版 d8 3.3 对匿名内部类合成构造器的兼容风险
+    public static final class AppChromeClient extends WebChromeClient {
+        private final MainActivity act;
+        public AppChromeClient(MainActivity a) { this.act = a; }
+        @Override
+        public boolean onShowFileChooser(WebView wv, ValueCallback<Uri[]> callback, FileChooserParams params) {
+            if (act.filePathCallback != null) act.filePathCallback.onReceiveValue(null);
+            act.filePathCallback = callback;
+            try {
+                Intent intent = params.createIntent();
+                act.startActivityForResult(intent, FILE_CHOOSER_REQ);
+                return true;
+            } catch (Throwable t) {
+                act.filePathCallback = null;
+                return false;
+            }
+        }
     }
 
     // v10.2 诊断用：页面可调用 Android.env() 拿到系统字体缩放/密度/WebView 版本等
     public static class EnvBridge {
         private final Activity act;
         private final WebView wv;
-        private long dlId = -1;                       // 当前更新包下载任务 id
-        private BroadcastReceiver dlReceiver = null;  // 下载完成广播（只注册一次）
+        private final Object dlLock = new Object();
+        private volatile boolean destroyed = false;
+        private volatile long dlId = -1;              // 当前更新包下载任务 id
+        private BroadcastReceiver dlReceiver = null;  // 下载完成广播（加锁保证跨线程安全）
         EnvBridge(Activity a, WebView w) { act = a; wv = w; }
+
+        public void cleanup() {
+            synchronized (dlLock) {
+                destroyed = true;
+                if (dlReceiver != null) {
+                    try { act.unregisterReceiver(dlReceiver); } catch (Throwable ignored) {}
+                    dlReceiver = null;
+                }
+            }
+        }
 
         // v7 应用内更新：把当前安装的版本号暴露给页面，前端与云端 /api/appversion 对比
         @JavascriptInterface
@@ -116,20 +152,23 @@ public class MainActivity extends Activity {
                 }
                 DownloadManager dm = (DownloadManager) a.getSystemService(Context.DOWNLOAD_SERVICE);
                 if (dm == null) return;
-                if (dlId != -1) { try { dm.remove(dlId); } catch (Throwable ignored) {} }
-                File dst = new File(a.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "habitpet-update.apk");
-                if (dst.exists()) dst.delete();
-                DownloadManager.Request req = new DownloadManager.Request(Uri.parse(url));
-                req.setTitle("养成好习惯 更新包");
-                req.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
-                req.setDestinationUri(Uri.fromFile(dst));
-                req.setMimeType("application/vnd.android.package-archive");
-                dlId = dm.enqueue(req);
-                if (dlReceiver == null) {
-                    dlReceiver = new DlReceiver(this);
-                    IntentFilter filter = new IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE);
-                    if (Build.VERSION.SDK_INT >= 33) a.registerReceiver(dlReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
-                    else a.registerReceiver(dlReceiver, filter);
+                synchronized (dlLock) {
+                    if (destroyed) return;
+                    if (dlId != -1) { try { dm.remove(dlId); } catch (Throwable ignored) {} }
+                    File dst = new File(a.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "habitpet-update.apk");
+                    if (dst.exists()) dst.delete();
+                    DownloadManager.Request req = new DownloadManager.Request(Uri.parse(url));
+                    req.setTitle("养成好习惯 更新包");
+                    req.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+                    req.setDestinationUri(Uri.fromFile(dst));
+                    req.setMimeType("application/vnd.android.package-archive");
+                    dlId = dm.enqueue(req);
+                    if (dlReceiver == null) {
+                        dlReceiver = new DlReceiver(this);
+                        IntentFilter filter = new IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE);
+                        if (Build.VERSION.SDK_INT >= 33) a.registerReceiver(dlReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
+                        else a.registerReceiver(dlReceiver, filter);
+                    }
                 }
             } catch (Throwable t) { /* 更新失败静默，不影响 App 正常使用 */ }
         }
@@ -211,12 +250,33 @@ public class MainActivity extends Activity {
     }
 
     @Override
-    public void onBackPressed() {
-        if (webView.canGoBack()) {
-            webView.goBack();
-        } else {
-            super.onBackPressed();
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        if (requestCode == FILE_CHOOSER_REQ && filePathCallback != null) {
+            Uri[] results = WebChromeClient.FileChooserParams.parseResult(resultCode, data);
+            filePathCallback.onReceiveValue(results);
+            filePathCallback = null;
+            return;
         }
+        super.onActivityResult(requestCode, resultCode, data);
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (envBridge != null) envBridge.cleanup();
+        if (filePathCallback != null) {
+            filePathCallback.onReceiveValue(null);
+            filePathCallback = null;
+        }
+        super.onDestroy();
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (webView != null) {
+            webView.evaluateJavascript("window.__handleBack ? window.__handleBack() : false", new BackCallback(this));
+            return;
+        }
+        super.onBackPressed();
     }
 
     // v10.2-diag+: 把 Activity 资源密度校正为真实屏幕密度。

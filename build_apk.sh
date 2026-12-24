@@ -19,7 +19,19 @@ echo "== 1/6 同步前端资源 public -> assets/www =="
 rm -rf "$DIR/assets/www"
 mkdir -p "$DIR/assets/www"
 cp -r public/. "$DIR/assets/www/"
+# 防坑：public/runtime-config.js 是同源空串，直接打包会把云端地址抹掉（10-15 踩过）。
+# 用仓库内的注入模板覆盖，保证 APK 内始终指向生产站。
+if [ -f "$DIR/runtime-config.injected.js" ]; then
+  cp -f "$DIR/runtime-config.injected.js" "$DIR/assets/www/runtime-config.js"
+  echo "   已注入云端 runtime-config（HABITPET_API_BASE -> habitpet.app.workbuddy.host）"
+else
+  echo "   !! 缺 $DIR/runtime-config.injected.js，终止（防止打出连不上云的坏包）" >&2
+  exit 1
+fi
 echo "   同步完成（$(find "$DIR/assets/www" -type f | wc -l) 个文件）"
+# 排除自更新 APK 通道文件：public/apk/*.apk 是给 Web 端下载用的，打进包会 +15MB 且夹带旧版
+rm -rf "$DIR/assets/www/apk"
+echo "   已排除 assets/www/apk（自更新通道，不打进包）"
 
 echo "== 2/6 aapt2 编译资源 =="
 rm -rf "$DIR/build" && mkdir -p "$DIR/build/classes" "$DIR/build/dex"

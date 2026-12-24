@@ -97,9 +97,17 @@
 <script>
 let KEY = '';
 const $ = s => document.querySelector(s);
+// v12.5：发布链接启用分享码，网关对不带码的请求返回 403 HTML（r.json() 会直接抛错）。
+// 本页是独立 HTML，没有引入 app.js，所以这里内联同一套取码逻辑。
+function withCode(url) {
+  let code = '';
+  try { code = new URLSearchParams(location.search).get('sharecode') || ''; } catch (e) {}
+  if (!code) return url;
+  return url + (url.indexOf('?') >= 0 ? '&' : '?') + 'sharecode=' + encodeURIComponent(code);
+}
 function msg(el, text, isErr) { $(el).innerHTML = `<span class="${isErr ? 'err' : 'ok'}">${text}</span>`; }
 async function api(path, body) {
-  const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: KEY, ...(body || {}) }) });
+  const r = await fetch(withCode(path), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: KEY, ...(body || {}) }) });
   return r.json();
 }
 async function loadList() {
@@ -173,12 +181,12 @@ async function doBackup() {
   loadBackups();
 }
 async function loadBackups() {
-  const r = await fetch('/api/admin/backups', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: KEY }) });
+  const r = await fetch(withCode('/api/admin/backups'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: KEY }) });
   const d = await r.json();
   if (d.error) return msg('#bkList', d.error, true);
   $('#bkList').innerHTML = d.backups.length ? d.backups.map(b =>
     `<div style="margin:3px 0">${esc(b.file)} <span class="muted">(${(b.size / 1024).toFixed(0)}KB · ${b.mtime.slice(0, 16).replace('T', ' ')})</span>
-     <a href="/api/admin/backup/download?key=${encodeURIComponent(KEY)}&file=${encodeURIComponent(b.file)}" style="margin-left:8px;color:#8ab4ff">下载</a></div>`).join('')
+     <a href="${withCode(`/api/admin/backup/download?key=${encodeURIComponent(KEY)}&file=${encodeURIComponent(b.file)}`)}" style="margin-left:8px;color:#8ab4ff">下载</a></div>`).join('')
     : '暂无备份';
 }
 $('#search').addEventListener('input', renderRows);

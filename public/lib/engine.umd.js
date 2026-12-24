@@ -52,6 +52,8 @@ function addXP(child, xp) {
       child.pet.freePoints = (child.pet.freePoints || 0) + 2;
       child.pet.maxHpBonus = (child.pet.maxHpBonus || 0) + 1; // 体力额外+1保血量成长
     }
+    // v12.4: 觉醒即置申请权旗标（与 milestoneApply 的等级判定口径一致）
+    if (stageOf(child.level).key === 'awaken' && child.milestone) child.milestone.unlocked = true;
     return { leveled: true, from, to: child.level };
   }
   return { leveled: false, from, to: child.level };
@@ -66,13 +68,38 @@ function subXP(child, xp) {
   return { from, to: child.level };
 }
 
+// —— 对战经验（v12.5 修正：方案A 胜利保底 1 点）——————————————————
+// 2026-10-18 标定（scripts/xp-budget.js）：旧公式「胜6+对方等级、日上限30+3/级」
+// 让肝帝第 22 天觉醒、学期大奖变月度大奖。新口径：
+//   单场 = 胜 2 / 负 1，随自身等级衰减到 2 折
+//   每日对战心光上限 = min(config.battleXpDailyCap, 4)，不再随等级上浮
+// 标定结果：肝帝觉醒 22 天→96 天，普通孩子 ~3.5-3.9 个月≈一学期后半程（详见 xp-budget.js 输出）
+//
+// ⚠️ v12.5 修复（2026-11-02 老板报「每天对战怎么都不涨星光值」）：
+//   原实现 Math.round(2 × 0.2) = Math.round(0.4) = 0 —— 从 Lv14 起胜利也是 +0，
+//   从 Lv10 起失败也是 +0。高等级孩子打一场完全空转还占每日 5 场额度，
+//   体验上等于「对战废了」。改为 **胜利保底 1 点心光**（失败在高级段仍可为 0）；
+//   日上限 4 仍在，故纯刷对战每天最多 4 点，一个月不觉醒的验收线不受影响
+//   （标定：肝帝 30 天 = Lv12，第 86 天觉醒；普通孩子第 109 天）。
+function battleXpGain(win, level, cfg) {
+  const raw = win ? 2 : 1;
+  const decay = Math.max(0.2, 1 - (level - 1) * 0.06);
+  const gain = Math.round(raw * decay);
+  return win ? Math.max(1, gain) : gain;   // 胜利至少 1 点：不能让孩子打了一场颗粒无收
+}
+function battleXpDailyCap(cfg) {
+  const base = (cfg && cfg.battleXpDailyCap !== undefined) ? Number(cfg.battleXpDailyCap) : 4;
+  return Math.max(0, Math.min(4, Math.round(base)));
+}
+
 // —— 羁绊（月度零花钱货币，只来自真实好习惯）———————
-// 羁绊加成（不叠加取最高）：觉醒形态 +3%；S/SS 隐藏灵伴 +5%
+// v13.1：觉醒 +3% 与 S/SS 隐藏灵伴 +5% 可叠加（最高 +8%），避免神宠练到觉醒零额外加成
 function intimacyMult(child) {
   const sp = child.pet ? speciesById(child.pet.speciesId) : null;
-  if (sp && (sp.tier === 'S' || sp.tier === 'SS')) return 1.05;
-  if (stageOf(child.level).key === 'awaken') return 1.03;
-  return 1;
+  let m = 1;
+  if (sp && (sp.tier === 'S' || sp.tier === 'SS')) m += 0.05;
+  if (stageOf(child.level).key === 'awaken') m += 0.03;
+  return Number(m.toFixed(2));
 }
 // 正向加分享受加成；小数部分挂在 intimacyFrac 累积，凑整发放（保证长期恰为 3%/5%）
 function addIntimacy(child, delta) {
@@ -338,6 +365,6 @@ function markDailyQuest(family, child, type, now = new Date()) {
   return { justRewarded: false };
 }
 
-return { levelFromXp, xpForLevel, stageOf, addXP, subXP, addIntimacy, intimacyMult, activeComplaints, monthKey, dateKey, weekKey, yesterdayKey, canEarnWeek, noteWeekEarn, ensureMonth, settleSemester, ensureSemester, inFeedWindow, STAGES, daysSince, absenceMode, hungerCheck, revivePet, hiddenPetEligibility, setRng, rollFeedEvent, FEED_EVENTS, QUEST_POOL, ensureDailyQuests, markDailyQuest, QUEST_REWARD };
+return { levelFromXp, xpForLevel, stageOf, addXP, subXP, battleXpGain, battleXpDailyCap, addIntimacy, intimacyMult, activeComplaints, monthKey, dateKey, weekKey, yesterdayKey, canEarnWeek, noteWeekEarn, ensureMonth, settleSemester, ensureSemester, inFeedWindow, STAGES, daysSince, absenceMode, hungerCheck, revivePet, hiddenPetEligibility, setRng, rollFeedEvent, FEED_EVENTS, QUEST_POOL, ensureDailyQuests, markDailyQuest, QUEST_REWARD };
 
 });

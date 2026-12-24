@@ -100,7 +100,8 @@ function makeSandbox(opts) {
   const failActions = (opts && opts.failActions) || {};
   sandbox.fetch = (url) => {
     const u = String(url);
-    const p = u.startsWith('http') ? u.slice(BASE_URL.length) : u;
+    const rawP = u.startsWith('http') ? u.slice(BASE_URL.length) : u;
+    const p = rawP.startsWith('./') ? rawP.slice(1) : rawP;
     const m = p.match(/\/anim\/(\w+)\/(\w+)\//);
     if (m && failActions[m[2]]) return Promise.resolve({ ok: false, status: 404, json: () => Promise.reject(new Error('404')) });
     return fetch(BASE_URL + p).then(r => ({ ok: r.ok, status: r.status, json: () => r.json() }));
@@ -110,7 +111,8 @@ function makeSandbox(opts) {
     Object.defineProperty(this, 'src', {
       set(v) {
         const u = String(v);
-        const p = u.startsWith('http') ? u.slice(BASE_URL.length) : u;
+        const rawP = u.startsWith('http') ? u.slice(BASE_URL.length) : u;
+        const p = rawP.startsWith('./') ? rawP.slice(1) : rawP;
         const m = p.match(/\/anim\/(\w+)\/(\w+)\//);
         const fail = m && failActions[m[2]];
         if (fail) setTimeout(() => this.onerror && this.onerror(new Error('404 ' + u)), 5);
@@ -299,12 +301,12 @@ async function main() {
     const m = sw.match(/const ASSETS\s*=\s*\[([\s\S]*?)\];/);
     ok(!!m, 'sw.js 含 ASSETS 清单');
     const urls = (m[1].match(/'([^']+)'/g) || []).map(s => s.slice(1, -1)).filter(u => u.startsWith('/'));
-    ok(urls.length >= 30, `清单含 ${urls.length} 项`);
+    ok(urls.length >= 20, `清单含 ${urls.length} 项（瘦身版 <1MB）`);
     let bad = [];
     for (const u of urls) { if (await httpStatus(u) !== 200) bad.push(u); }
     ok(bad.length === 0, 'ASSETS 全部可被服务端 200 命中' + (bad.length ? '，失败：' + bad.join(',') : ''));
-    const animCount = urls.filter(u => u.includes('/anim/')).length;
-    ok(animCount >= 24, `anim 资源已纳入离线（${animCount} 项）`);
+    const v13Count = urls.filter(u => u.includes('/img/species/')).length;
+    ok(v13Count >= 10, `v13 新版立绘已纳入离线预缓存（${v13Count} 项）`);
   }
 
   console.log(`\n结果：${pass} 通过 / ${fail} 失败`);

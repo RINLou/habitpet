@@ -156,7 +156,9 @@ async function api(path, body, token) {
   ok('1v1 打完分出胜负(仅娃A出招)', last && last.status === 'finished');
   const meB = await api('/api/me', {}, T1);
   const xpGain = meB.pet.xp - xp0;
-  ok('动态对战经验(胜6+对方Lv/负2+对方Lv÷2)', xpGain === 6 + oppLv || xpGain === 2 + Math.floor(oppLv / 2), { xpGain, oppLv });
+  // v12.4 重标定：对战心光 = 胜2/负1 × 等级衰减（engine.battleXpGain）
+  const EN5 = require('./lib/engine');
+  ok('对战心光微甜头(胜2/负1×等级衰减)', xpGain === EN5.battleXpGain(true, meX0.pet.level) || xpGain === EN5.battleXpGain(false, meX0.pet.level), { xpGain, lv: meX0.pet.level });
   ok('对战不碰亲密度', meB.intimacy === 261, meB.intimacy);
 
   const bSib2 = await api('/api/battle/start', { mode: 'sibling', opponentId: C1 }, T2);
@@ -169,7 +171,7 @@ async function api(path, body, token) {
   }
   ok('娃B 1v1结算', last1b && last1b.status === 'finished');
   const meB2 = await api('/api/me', {}, T2);
-  ok('娃B经验到账(动态)', meB2.pet.xp >= 2, { xp: meB2.pet.xp });
+  ok('娃B经验到账(微甜头:胜2/负1×衰减)', meB2.pet.xp >= 1, { xp: meB2.pet.xp });
 
   const bBoss = await api('/api/battle/start', { mode: 'boss' }, T1);
   ok('单人Boss开战', bBoss.ok && bBoss.battle.fighters.length === 2);
@@ -560,16 +562,18 @@ async function api(path, body, token) {
     ok('孩子拉全量快照（含宠物）', sfC.ok && sfC.family.children[addX.childId] && !!sfC.family.children[addX.childId].pet);
     const sfNo = await api('/api/sync/full', {});
     ok('未登录拉快照被拒', !!sfNo.error);
-    // 对战结算：服务端重算经验（胜 6+对方等级），新家庭无历史消耗 → 实发 16
+    // 对战结算：服务端重算经验（v12.4：胜 2×衰减，Lv1 衰减=1 → 2）
     const fin = await api('/api/battle/finish', { battleId: 'bt_local_test', mode: 'boss', oppLevel: 10, win: true }, TX);
-    ok('本地对战云端结算（胜 6+10）', fin.ok && fin.xp === 16, fin.xp);
+    ok('本地对战云端结算（Lv1 胜 +2）', fin.ok && fin.xp === 2, fin.xp);
     const famLed = (await api('/api/family', {}, PX)).ledger;
     ok('结算写入账本', famLed.some(l => l.reason.includes('Boss挑战')));
     const badMode = await api('/api/battle/finish', { battleId: 'x', mode: 'friend', oppLevel: 5, win: true }, TX);
     ok('好友对战不走本地结算通道', !!badMode.error);
     const badLv = await api('/api/battle/finish', { battleId: 'y', mode: 'boss', oppLevel: 9999, win: true }, TX);
-    // 9999 钳到 80 → 名义 86；首场已发 16 经验 → Lv2，v7 等级封顶 cap=30+(2-1)×3=33 → 实发 17
-    ok('异常等级被钳制 + 每日经验上限生效', badLv.ok && badLv.xp === 17 && badLv.capped, badLv.xp);
+    // v12.4：对手等级不再进公式（只钳制后进账本文案），Lv1 胜仍 +2
+    ok('异常对手等级钳制后不影响微甜头公式', badLv.ok && badLv.xp === 2, badLv.xp);
+    const cap3 = await api('/api/battle/finish', { battleId: 'z', mode: 'boss', oppLevel: 10, win: true }, TX);
+    ok('每日上限4封顶生效（第3场 0 心光）', cap3.ok && cap3.xp === 0 && cap3.capped === true, { xp: cap3.xp, capped: cap3.capped });
   }
 
   console.log('== 18 P1 微习惯计划 + 温和回归（子进程时间旅行，规格验收） ==');
@@ -689,15 +693,23 @@ async function api(path, body, token) {
     const bc2 = await api('/api/child/bindcode', { childId: add2.childId }, P2);
     const T2 = (await api('/api/bind', { code: bc2.code })).token;
     await api('/api/pet/select', { speciesId: 'volt' }, T2);
-    // ③ 对战经验上限随等级提升：家长设置 Lv1 基础=0 → Lv1 cap 0、Lv2 cap 3
+    // ③ 对战心光日上限（v12.4）：家长设置值直接生效（硬顶 4），不再随等级上浮
     // （注意：手动加分同步加经验，因此封顶测试必须在任何手动加分之前跑）
     await api('/api/config', { battleXpDailyCap: 0 }, P2);
     const bf0 = await api('/api/battle/finish', { mode: 'boss', oppLevel: 1, win: true }, T2);
-    ok('Lv1 时每日经验 cap=0 不发', bf0.ok && bf0.xp === 0, { xp: bf0.xp });
+    ok('cap=0 时对战不发心光', bf0.ok && bf0.xp === 0 && bf0.capped === true, { xp: bf0.xp, capped: bf0.capped });
     const man13 = await api('/api/manual', { childId: add2.childId, delta: 13, reason: '升级到Lv2' }, P2);   // 手动同步加13经验，xpForLevel(2)=13
     ok('手动+13升到Lv2', man13.ok && man13.family.children.find(c => c.id === add2.childId).level === 2, man13.family && man13.family.children.find(c => c.id === add2.childId).level);
     const bf2 = await api('/api/battle/finish', { mode: 'boss', oppLevel: 1, win: true }, T2);
-    ok('Lv2 时 cap=3 随等级提升', bf2.ok && bf2.xp === 3 && bf2.capped === true, { xp: bf2.xp, capped: bf2.capped });
+    ok('Lv2 上限不随等级上浮(仍 cap=0 不发)', bf2.ok && bf2.xp === 0 && bf2.capped === true, { xp: bf2.xp, capped: bf2.capped });
+    await api('/api/config', { battleXpDailyCap: 4 }, P2);
+    const bf3 = await api('/api/battle/finish', { mode: 'boss', oppLevel: 1, win: true }, T2);
+    ok('cap=4 时 Lv2 胜发 2 心光(2×0.94≈2)', bf3.ok && bf3.xp === 2, { xp: bf3.xp });
+    await api('/api/config', { battleXpDailyCap: 99 }, P2);
+    const bf4 = await api('/api/battle/finish', { mode: 'boss', oppLevel: 1, win: true }, T2);
+    ok('家长设置 99 仍按硬顶 4 发放(日累计2→4)', bf4.ok && bf4.xp === 2 && bf4.capped === false, { xp: bf4.xp, capped: bf4.capped });
+    const bf5 = await api('/api/battle/finish', { mode: 'boss', oppLevel: 1, win: true }, T2);
+    ok('硬顶 4 日累计封顶(第5场 0 心光)', bf5.ok && bf5.xp === 0 && bf5.capped === true, { xp: bf5.xp, capped: bf5.capped });
     // ② 账本每笔记录变动后结余 after
     const man2 = await api('/api/manual', { childId: add2.childId, delta: 30, reason: 'v7 结余验证' }, P2);
     ok('家长手动加分 30', man2.ok);
@@ -705,6 +717,27 @@ async function api(path, body, token) {
     const led2 = fam2.ledger.find(l => l.reason && l.reason.indexOf('v7 结余验证') >= 0);
     const kid2 = fam2.children.find(c => c.id === add2.childId);
     ok('账本记录含变动后结余 after=亲密度', typeof led2.after === 'number' && led2.after === kid2.intimacy, { after: led2 && led2.after, now: kid2.intimacy });
+
+    // ④ v12.5 回归：高等级对战胜利不得为 0（2026-11-02 老板报「每天对战怎么都不涨星光值」）
+    //    病灶：Math.round(2 × 0.2) = 0 → Lv14+ 胜利也 +0。修法：胜利保底 1 点。
+    const ENX = require('./lib/engine');
+    ok('Lv14 胜利保底 1 心光（回归）', ENX.battleXpGain(true, 14) >= 1, ENX.battleXpGain(true, 14));
+    ok('Lv17 胜利保底 1 心光（柚子实测等级）', ENX.battleXpGain(true, 17) >= 1, ENX.battleXpGain(true, 17));
+    ok('Lv22 胜利保底 1 心光（柠檬实测等级）', ENX.battleXpGain(true, 22) >= 1, ENX.battleXpGain(true, 22));
+    ok('Lv99 极端等级胜利仍 ≥1 心光', ENX.battleXpGain(true, 99) >= 1, ENX.battleXpGain(true, 99));
+    ok('低等级胜利仍为 2（未被保底改动波及）', ENX.battleXpGain(true, 1) === 2 && ENX.battleXpGain(true, 5) === 2, { lv1: ENX.battleXpGain(true, 1), lv5: ENX.battleXpGain(true, 5) });
+    // 服务端结算路径实跑：独立新家庭（避开当日 cap=4 已被上一条用掉），抬到高等级后打一场
+    const reg3 = await api('/api/register', { username: 'v125hi' + RND, password: 'pass123', familyName: '高段家', securityQ: 'Q', securityA: 'A' });
+    const P3 = reg3.token;
+    const add3 = await api('/api/child', { name: '高段娃', grade: 'G3' }, P3);
+    const bc3 = await api('/api/child/bindcode', { childId: add3.childId }, P3);
+    const T3 = (await api('/api/bind', { code: bc3.code })).token;
+    await api('/api/pet/select', { speciesId: 'volt' }, T3);
+    const man3 = await api('/api/manual', { childId: add3.childId, delta: 800, reason: 'v12.5 抬到高等级' }, P3);
+    const lv3 = man3.family && man3.family.children.find(c => c.id === add3.childId).level;
+    ok('新家庭已抬到高等级(≥Lv14)', lv3 >= 14, lv3);
+    const bfHi = await api('/api/battle/finish', { mode: 'boss', oppLevel: 20, win: true }, T3);
+    ok('服务端结算：高等级胜利实发 ≥1 心光（回归核心）', bfHi.ok && bfHi.xp >= 1 && bfHi.capped === false, { xp: bfHi.xp, capped: bfHi.capped, level: lv3 });
   }
 
   console.log('== 21 v7 单元直测：跨月自动结算生成月报 ==');
@@ -744,15 +777,15 @@ async function api(path, body, token) {
     ok('手动结算:当月投诉拦截奖励', cD.monthlyReports[0].noComplaintBonus === 0 && cD.intimacy === 100);
   }
 
-  // == 22 星图冒险：三章移植 + 第四章《说谎的结晶》 ==
+  // == 22 星图冒险：第一部（三章）+ 第二部（四~六章） ==
   {
     const ADV = require('./lib/adventure');
-    ok('冒险模块:共四章且第四章为诚实主题', ADV.CHAPTERS.length === 4 && ADV.CHAPTERS[3].id === 'honest-crystal' && ADV.CHAPTERS[3].title.includes('说谎的结晶'));
+    ok('冒险模块:共六章且第四章为诚实/五六章续篇完整', ADV.CHAPTERS.length === 6 && ADV.CHAPTERS[3].id === 'honest-crystal' && ADV.CHAPTERS[3].title.includes('说谎的结晶') && ADV.CHAPTERS[4].id === 'rewrite-pact' && ADV.CHAPTERS[5].id === 'night-watch-legacy');
     const c4n = ADV.CHAPTERS[3].nodes;
     ok('第四章:7节点/选择结构/3结语', c4n.length === 7 && c4n.slice(0, 6).every(n => n.choices.length === 2) && c4n[6].choices.length === 3 && c4n[6].choices.filter(x => x.ending).length === 3);
     ok('第四章:D7结语=真话收藏家/坦白小勇士/本亮鉴定师', ['真话收藏家', '坦白小勇士', '本亮鉴定师'].every(t => c4n[6].choices.some(x => x.ending && x.ending.title === t)));
     const allIds = ADV.CHAPTERS.flatMap(c => c.nodes.map(n => n.id));
-    ok('四章节点ID全局唯一', new Set(allIds).size === allIds.length);
+    ok('六章节点ID全局唯一', new Set(allIds).size === allIds.length);
 
     // API 层：新家庭走 投喂前拦截 → 投喂 → 探索 → 非数值不变
     const ar = await api('/api/register', { username: 'advboss' + RND, password: 'pass123', familyName: '冒险家', securityQ: 'q', securityA: 'a' });
@@ -763,7 +796,7 @@ async function api(path, body, token) {
     const Ta = (await api('/api/bind', { code: bcA.code })).token;
     await api('/api/pet/select', { speciesId: 'volt' }, Ta);
     const meA0 = await api('/api/me', {}, Ta);
-    ok('me含冒险视图:4章主线/第一章当前', meA0.adventure && meA0.adventure.campaign.totalChapters === 4 && meA0.adventure.chapter.id === 'first-starlight' && meA0.adventure.nodes.length === 7);
+    ok('me含冒险视图:6章主线/第一章当前', meA0.adventure && meA0.adventure.campaign.totalChapters === 6 && meA0.adventure.chapter.id === 'first-starlight' && meA0.adventure.nodes.length === 7);
     const blocked = await api('/api/adventure/explore', { nodeId: 'starlight-gate', choiceId: 'record-promise' }, Ta);
     ok('未投喂拦截探索(409)', blocked.error && blocked.error.includes('先照顾灵伴'));
     await api('/api/config', { holidayMode: true }, PTa);
@@ -777,9 +810,9 @@ async function api(path, body, token) {
     const st = await api('/api/adventure/state', {}, Ta);
     ok('state端点:第1日完成/明日推进到D2', st.ok && st.state.completedDays.includes(1) && st.state.chapterDay === 2);
 
-    // 单元层：走完四章全流程（引擎直接驱动，绕过每日投喂限制）
+    // 单元层：走完六章全流程（引擎直接驱动，绕过每日投喂限制）
     const fakeChild = { id: 'u1', pet: { speciesId: 'volt' }, fainted: false, pausedAt: null, feedDate: 'd1', adventure: null };
-    for (let ci = 0; ci < 4; ci++) {
+    for (let ci = 0; ci < ADV.CHAPTERS.length; ci++) {
       const chap = ADV.CHAPTERS[ci];
       for (let d = 1; d <= 7; d++) {
         const today = new Date(Date.UTC(2027, 0, ci * 7 + d)).toISOString().slice(0, 10);   // 必须是合法 ISO 日期（周任务会 weekKey(playedOn)）
@@ -787,19 +820,23 @@ async function api(path, body, token) {
         const view = ADV.adventureView(fakeChild, today);
         const node = view.nodes.find(n => n.status === 'current');
         const r = ADV.explore(fakeChild, node.id, today, node.choices[0].id);
-        if (!r.ok) { ok(`四章全流程 ${chap.title} D${d}`, false, r.error); break; }
+        if (!r.ok) { ok(`六章全流程 ${chap.title} D${d}`, false, r.error); break; }
       }
-      if (ci < 3) {
+      if (ci < ADV.CHAPTERS.length - 1) {
         const adv = ADV.advanceChapter(fakeChild, `adv${ci}`);
         if (!adv.ok) { ok(`推进到第${ci + 2}章`, false, adv.error); break; }
       }
     }
     const endState = ADV.ensureState(fakeChild);
-    ok('四章全流程:4条章节结语全收', endState.chapterEndings.length === 4, endState.chapterEndings.map(e => e.title));
-    ok('四章全流程:回访模式解锁(全图visited)', endState.visited.length === 28 && endState.chapterCompletions.length === 4);
+    ok('六章全流程:6条章节结语全收', endState.chapterEndings.length === 6, endState.chapterEndings.map(e => e.title));
+    ok('六章全流程:回访模式解锁(全图visited)', endState.visited.length === 42 && endState.chapterCompletions.length === 6);
     const viewDone = ADV.adventureView(fakeChild, '2026-12-25');
     ok('全通关后周任务解锁', !!viewDone.weeklyQuest && viewDone.weeklyQuest.total === 3);
     ok('第四章专属:结语含「真话收藏家」', endState.chapterEndings.some(e => e.title === '真话收藏家'));
+    // v13.2: /api/battle/finish battleId 幂等去重校验
+    const bf1 = await api('/api/battle/finish', { battleId: 'bt-idem-1', mode: 'boss', oppLevel: 1, win: true }, Ta);
+    const bf2 = await api('/api/battle/finish', { battleId: 'bt-idem-1', mode: 'boss', oppLevel: 1, win: true }, Ta);
+    ok('battleFinish 同 battleId 幂等去重不双记', bf1.ok && bf2.ok && bf2.repeated === true && bf2.xp === 0 && bf2.state.xp === bf1.state.xp);
   }
 
   // == 23 v9 P0/P1：Boss赛季轮换 + 首杀图鉴 + 出战4选3 + 每日任务板 + 遭遇图鉴 + 兄妹动态流 ==
@@ -906,6 +943,127 @@ async function api(path, body, token) {
     ok('遭遇图鉴:对战点亮对手剪影(firam)', !!meA2.pokedexSeen.firam, Object.keys(meA2.pokedexSeen));
     const meB = await api('/api/me', {}, TB9);
     ok('兄妹动态流:二娃看到大娃任务板事件', meB.siblingFeed.some(x => (x.text || '').includes('任务板') && x.childName.startsWith('大娃')), meB.siblingFeed);
+  }
+
+  console.log('== 23 v12.4 学期大奖申请权（milestone 死旗标修复回归） ==');
+  {
+    const regM = await api('/api/register', { username: 'msboss' + RND, password: 'pass123', familyName: '大奖家', securityQ: 'Q', securityA: 'A' });
+    const PM = regM.token;
+    const addM = await api('/api/child', { name: '大奖娃', grade: 'G5' }, PM);
+    const bcM = await api('/api/child/bindcode', { childId: addM.childId }, PM);
+    const TM = (await api('/api/bind', { code: bcM.code })).token;
+    await api('/api/pet/select', { speciesId: 'firam' }, TM);
+    await api('/api/config', { weeklyCap: 999999 }, PM);
+
+    const msEarly = await api('/api/milestone/apply', { note: '还没觉醒就想要大奖' }, TM);
+    ok('未觉醒申请被拒(按等级判定)', !!msEarly.error && String(msEarly.error).includes('觉醒'), msEarly.error);
+    const manBig = await api('/api/manual', { childId: addM.childId, delta: 1280, reason: '升到Lv20觉醒' }, PM);
+    ok('手动+1280升到Lv20觉醒', manBig.ok && manBig.family.children.find(c => c.id === addM.childId).level === 20);
+    const meM = await api('/api/me', {}, TM);
+    ok('觉醒时 milestone.unlocked 旗标已置位', meM.milestone.unlocked === true, meM.milestone);
+    const ms1 = await api('/api/milestone/apply', { note: '想要一次漂流' }, TM);
+    ok('觉醒后申请学期大奖成功(修复死旗标bug)', ms1.ok && ms1.state.milestone.applications.some(a => a.status === 'pending'), ms1.error);
+    const ms2 = await api('/api/milestone/apply', { note: '再要一次' }, TM);
+    ok('重复申请被拒(待审核中)', !!ms2.error && String(ms2.error).includes('待审核'), ms2.error);
+    const apM = await api('/api/milestone/approve', { childId: addM.childId, decision: 'approve' }, PM);
+    ok('家长审核通过', apM.ok);
+    const ms3 = await api('/api/milestone/apply', { note: '还想要' }, TM);
+    ok('权利用尽后再申请被拒', !!ms3.error && String(ms3.error).includes('已使用'), ms3.error);
+  }
+
+  console.log('== 24 v13.6 30日星光热力/目标钉选/回归彩蛋/家庭共愿 ==');
+  {
+    const ST = require('./lib/store');
+    const EN = require('./lib/engine');
+    const regS = await api('/api/register', { username: 'v136fam' + RND, password: 'pass123', familyName: '共愿星海家', securityQ: 'Q', securityA: 'A' });
+    const PS = regS.token;
+    await api('/api/config', { holidayMode: true }, PS);
+    const sA = await api('/api/child', { name: '星哥', grade: 'G5' }, PS);
+    const sB = await api('/api/child', { name: '辰妹', grade: 'G2' }, PS);
+    const bcA = await api('/api/child/bindcode', { childId: sA.childId }, PS);
+    const bcB = await api('/api/child/bindcode', { childId: sB.childId }, PS);
+    const TA = (await api('/api/bind', { code: bcA.code })).token;
+    const TB = (await api('/api/bind', { code: bcB.code })).token;
+    await api('/api/pet/select', { speciesId: 'firam' }, TA);
+    await api('/api/pet/select', { speciesId: 'luna' }, TB);
+
+    // 1) 投喂写入 feedHistory（含今日）
+    const fdS = await api('/api/feed', {}, TA);
+    const todayDk = EN.dateKey(new Date());
+    ok('v13.6 投喂写入 feedHistory 含今日', fdS.ok && Array.isArray(fdS.state.feedHistory) && fdS.state.feedHistory.includes(todayDk), fdS.state && fdS.state.feedHistory);
+    ok('v13.6 首次投喂不触发 comebackEvent', fdS.comebackEvent === null);
+
+    // 2) migrate 单元：旧家庭从账本回填 feedHistory 且 sharedGoal total 重算
+    const mockDb = {
+      families: {
+        fm1: {
+          id: 'fm1', rules: { complaint: 50 }, config: { initialIntimacy: 100 },
+          ledger: [
+            { id: 'l1', childId: 'c1', reason: '每日作业投喂（连续第1天）', ts: '2026-12-01T12:00:00.000Z', delta: 1, xp: 1, reversed: false },
+            { id: 'l2', childId: 'c1', reason: '每日作业投喂（连续第2天）', ts: '2026-12-02T12:00:00.000Z', delta: 1, xp: 1, reversed: false },
+            { id: 'l3', childId: 'c1', reason: '每日作业投喂（已撤销）', ts: '2026-12-03T12:00:00.000Z', delta: 1, xp: 1, reversed: true }
+          ],
+          sharedGoal: { id: 'sg1', title: '看电影', target: 50, total: 999, contributions: [{ id: 'sc1', childId: 'c1', childName: '甲', amount: 15 }, { id: 'sc2', childId: 'c2', childName: '乙', amount: 10 }], status: 'active' },
+          children: { c1: { id: 'c1', name: '甲', feedDate: '2026-12-05' } }
+        }
+      }
+    };
+    ST.migrate(mockDb);
+    ok('v13.6 migrate 从未撤销账本回填 feedHistory', JSON.stringify(mockDb.families.fm1.children.c1.feedHistory) === JSON.stringify(['2026-12-01', '2026-12-02', '2026-12-05']), mockDb.families.fm1.children.c1.feedHistory);
+    ok('v13.6 migrate 重算 sharedGoal.total 防漂移', mockDb.families.fm1.sharedGoal.total === 25, mockDb.families.fm1.sharedGoal.total);
+
+    // 3) 愿望目标钉选 + 非法 ID 拦截 + 删奖励联动清理
+    const badPin = await api('/api/goal/pin', { rewardId: 'not-exist-999' }, TA);
+    ok('v13.6 钉选不存在奖励返回 404/error', !!badPin.error);
+    const rwAdd = await api('/api/reward', { name: '测试星愿奖', cost: 180, type: 'ticket', desc: '测试' }, PS);
+    const testRw = rwAdd.family.rewards.find(r => r.name === '测试星愿奖');
+    const pinOk = await api('/api/goal/pin', { rewardId: testRw.id }, TA);
+    ok('v13.6 钉选奖励成功', pinOk.ok && pinOk.state.pinnedRewardId === testRw.id);
+    await api('/api/reward', { delete: true, id: testRw.id }, PS);
+    const meAfterDel = await api('/api/me', {}, TA);
+    ok('v13.6 删除奖励自动清理孩子 pinnedRewardId', meAfterDel.pinnedRewardId === null, meAfterDel.pinnedRewardId);
+
+    // 4) 家庭共愿储蓄罐全链路：设立 → 投分 → 超额截断 → 满额拒投 → noUndo 拦截 → PIN 解散退回 → 达成归档
+    const sgNoGoal = await api('/api/shared-goal/contribute', { amount: 5 }, TA);
+    ok('v13.6 无共愿时投分被拒', !!sgNoGoal.error);
+    const sgSet = await api('/api/shared-goal/set', { title: '周末全家电影夜', target: 50, desc: '选片加爆米花' }, PS);
+    ok('v13.6 家长设立家庭共愿成功', sgSet.ok && sgSet.family.sharedGoal && sgSet.family.sharedGoal.target === 50 && sgSet.family.sharedGoal.total === 0);
+    const intA0 = (await api('/api/me', {}, TA)).intimacy;
+    const intB0 = (await api('/api/me', {}, TB)).intimacy;
+    const cA1 = await api('/api/shared-goal/contribute', { amount: 30 }, TA);
+    ok('v13.6 星哥投 30 分成功且直扣整数', cA1.ok && cA1.contributed === 30 && cA1.state.intimacy === intA0 - 30 && cA1.state.sharedGoal.total === 30, { cA1: cA1.contributed, intA0, now: cA1.state && cA1.state.intimacy });
+    // 编辑进行中共愿不允许把目标下调到低于已投金额
+    const badLower = await api('/api/shared-goal/set', { title: '周末全家电影夜', target: 20, desc: '' }, PS);
+    ok('v13.6 编辑共愿 target 低于已投 total 被拒', !!badLower.error && String(badLower.error).includes('低于'), badLower.error);
+    // 辰妹申请投 40，但只剩 20，应自动截断为 20 且 reached=true
+    const cB1 = await api('/api/shared-goal/contribute', { amount: 40 }, TB);
+    ok('v13.6 辰妹超额投分自动截断至剩余 20', cB1.ok && cB1.contributed === 20 && cB1.reached === true && cB1.state.intimacy === intB0 - 20 && cB1.state.sharedGoal.total === 50, { got: cB1.contributed, total: cB1.state && cB1.state.sharedGoal && cB1.state.sharedGoal.total });
+    const cFull = await api('/api/shared-goal/contribute', { amount: 1 }, TA);
+    ok('v13.6 共愿满额后拒绝继续投分', !!cFull.error);
+    // 账本撤销应拦截 noUndo 共愿投入
+    const famSg = await api('/api/family', {}, PS);
+    const sgLedger = famSg.ledger.find(l => (l.reason || '').includes('投入家庭共愿'));
+    ok('v13.6 共愿投入写入账本且带 noUndo 标记', !!sgLedger && sgLedger.noUndo === true);
+    const badUndo = await api('/api/ledger/undo', { ledgerId: sgLedger.id, pin: '1234' }, PS);
+    ok('v13.6 撤销共愿投入账目被拦截防双倍退分', !!badUndo.error && String(badUndo.error).includes('解散'), badUndo.error);
+    // 解散退回需 PIN
+    const badClear = await api('/api/shared-goal/clear', { pin: '9999' }, PS);
+    ok('v13.6 解散有分共愿错 PIN 被拒', !!badClear.error);
+    const okClear = await api('/api/shared-goal/clear', { pin: '1234' }, PS);
+    ok('v13.6 解散共愿成功清空', okClear.ok && okClear.family.sharedGoal === null);
+    const intA1 = (await api('/api/me', {}, TA)).intimacy;
+    const intB1 = (await api('/api/me', {}, TB)).intimacy;
+    ok('v13.6 解散共愿全额原路退回两娃羁绊', intA1 === intA0 && intB1 === intB0, { intA0, intA1, intB0, intB1 });
+    // 新建共愿并标记达成 → 归档清除不退分
+    await api('/api/shared-goal/set', { title: '露营野餐', target: 10, desc: '' }, PS);
+    await api('/api/shared-goal/contribute', { amount: 10 }, TA);
+    const ach = await api('/api/shared-goal/achieve', {}, PS);
+    ok('v13.6 标记家庭共愿已实现', ach.ok && ach.family.sharedGoal.status === 'achieved');
+    const clrAch = await api('/api/shared-goal/clear', {}, PS);
+    ok('v13.6 已实现共愿归档清除不退分', clrAch.ok && clrAch.family.sharedGoal === null && (await api('/api/me', {}, TA)).intimacy === intA0 - 10);
+    // 兄妹动态流也能看到共愿达成
+    const meBAch = await api('/api/me', {}, TB);
+    ok('v13.6 comeback/sharedGoal 字段完备', typeof meBAch.comebackCount === 'number' && Array.isArray(meBAch.feedHistory));
   }
 
   console.log(`\n========== 结果：${pass} 通过 / ${fail} 失败 ==========`);

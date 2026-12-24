@@ -8,6 +8,17 @@
   // 浏览器/PWA 继续走同源 API。空地址意味着该 APK 尚未完成发布配置。
   var configuredApiBase = (typeof window.HABITPET_API_BASE === 'string' ? window.HABITPET_API_BASE : '').replace(/\/+$/, '');
   var CloudURL = (location.protocol === 'file:') ? configuredApiBase : '';
+  // v12.5：发布链接改为分享码访问，网关对不带 sharecode 的请求直接 403。
+  // 壳内（file://）用 runtime-config 里写死的码；浏览器从地址栏的 ?sharecode= 取。
+  function shareCode() {
+    if (typeof window.HABITPET_SHARE_CODE === 'string' && window.HABITPET_SHARE_CODE) return window.HABITPET_SHARE_CODE;
+    try { return new URLSearchParams(location.search).get('sharecode') || ''; } catch (e) { return ''; }
+  }
+  function withCode(url) {
+    var code = shareCode();
+    if (!code) return url;
+    return url + (url.indexOf('?') >= 0 ? '&' : '?') + 'sharecode=' + encodeURIComponent(code);
+  }
   var S = {
     family: null,      // /api/sync/full 拉回的脱敏 raw family（本地权威工作副本）
     friends: [],       // childMe.friends 云端缓存
@@ -40,7 +51,7 @@
     var sp = speciesById(child.pet.speciesId);
     if (!sp) return null;
     var st = EN.stageOf(child.level);
-    var skills = sp.skills.map(skillById).map(function (s) { return Object.assign({}, s, { unlocked: child.level >= s.unlockLv }); });
+    var skills = sp.skills.map(skillById).map(function (s) { return Object.assign({}, s, { elementName: ELEMENT_NAMES[s.element] || s.element, unlocked: child.level >= s.unlockLv }); });
     return {
       speciesId: sp.id, speciesName: sp.name, nickname: child.pet.nickname || sp.name,
       emoji: st.key === 'orb' ? '⚪' : sp.emoji, element: sp.element, elementName: ELEMENT_NAMES[sp.element],
@@ -140,7 +151,7 @@
         lorePages: Array.isArray(a.lorePages) ? a.lorePages.slice(-7) : (Array.isArray(remoteStory.lorePages) ? remoteStory.lorePages.slice(-7) : []),
         companionBeats: Array.isArray(a.companionBeats) ? a.companionBeats.slice(-8) : (Array.isArray(remoteStory.companionBeats) ? remoteStory.companionBeats.slice(-8) : []),
         chapterEnding: a.chapterEnding || remoteStory.chapterEnding || null,
-        chapterEndings: Array.isArray(a.chapterEndings) ? a.chapterEndings.slice(-3) : (Array.isArray(remoteStory.chapterEndings) ? remoteStory.chapterEndings.slice(-3) : []),
+        chapterEndings: Array.isArray(a.chapterEndings) ? a.chapterEndings.slice(-12) : (Array.isArray(remoteStory.chapterEndings) ? remoteStory.chapterEndings.slice(-12) : []),
         revisitNotes: Array.isArray(a.revisitNotes) ? a.revisitNotes.slice(-6) : (Array.isArray(remoteStory.revisitNotes) ? remoteStory.revisitNotes.slice(-6) : [])
       },
       weeklyQuest: weeklyQuest, lastResult: a.lastResult || null, nodes: nodes
@@ -157,7 +168,7 @@
     var dq = child.dailyQuests;
     var siblingsAll = Object.values(family.children).filter(function (c) { return c.id !== child.id; });
     var weekAgo = Date.now() - 7 * 86400000;
-    var FEED_RE = /升级|进化|觉醒|首杀|无投诉|月度结算|毕业|任务板|图鉴/;
+    var FEED_RE = /升级|进化|觉醒|首杀|无投诉|月度结算|毕业|任务板|图鉴|共愿/;
     var siblingFeed = siblingsAll.length
       ? (family.ledger || []).filter(function (l) {
           return l.childId && l.childId !== child.id && siblingsAll.some(function (s) { return s.id === l.childId; })
@@ -174,13 +185,45 @@
       hungerDays: (child.pet && !child.fainted && child.feedDate) ? EN.daysSince(child.feedDate, now) : 0,
       intimacyMult: EN.intimacyMult(child),
       feedStreak: child.feedStreak, fedToday: child.feedDate === EN.dateKey(),
+      feedHistory: Array.isArray(child.feedHistory) ? child.feedHistory.slice(-35) : (child.feedDate ? [child.feedDate] : []),
+      pinnedRewardId: child.pinnedRewardId || null,
+      comebackCount: child.comebackCount || 0,
+      lastComebackOn: child.lastComebackOn || null,
+      sharedGoal: (function () {
+        if (family && ('sharedGoal' in family)) {
+          var sg = family.sharedGoal;
+          if (!sg || typeof sg !== 'object' || !sg.title || !(sg.target > 0)) return null;
+          if (sg._fromView && Array.isArray(sg.byChild)) return sg;
+          var contribs = Array.isArray(sg.contributions) ? sg.contributions : [];
+          var total = contribs.reduce(function (s, x) { return s + (Number(x.amount) || 0); }, 0);
+          var byMap = {};
+          contribs.forEach(function (x) {
+            var k = x.childId || x.childName;
+            if (!byMap[k]) byMap[k] = { childId: x.childId || '', childName: x.childName || '伙伴', amount: 0 };
+            byMap[k].amount += Number(x.amount) || 0;
+          });
+          var byChild = Object.keys(byMap).map(function (k) { return byMap[k]; }).sort(function (a, b) { return b.amount - a.amount; });
+          return {
+            id: sg.id, title: sg.title, target: sg.target, desc: sg.desc || '',
+            total: total, remaining: Math.max(0, sg.target - total),
+            status: sg.status === 'achieved' ? 'achieved' : 'active',
+            createdAt: sg.createdAt || null, achievedAt: sg.achievedAt || null,
+            byChild: byChild, recent: contribs.slice(-6).reverse()
+          };
+        }
+        return (S.lastState && S.lastState.sharedGoal) || null;
+      })(),
       prideUsedThisWeek: child.prideWeekKey === EN.weekKey(),
       weekEarned: child.weekEarned || 0, weeklyCap: family.config.weeklyCap,
       battlesToday: child.battleCount && child.battleCount.date === EN.dateKey() ? child.battleCount.count : 0,
       battleDailyLimit: family.config.battleDailyLimit,
+      battleXpToday: (child.battleXp && child.battleXp.date === EN.dateKey()) ? (child.battleXp.amount || 0) : 0,
+      battleXpCap: EN.battleXpDailyCap(family.config),
       holidayMode: family.config.holidayMode,
+      absenceMode: family.config.absenceMode === 'strict' ? 'strict' : 'mercy',
       paused: !!child.pausedAt, pausedDays: pausedDays,
       allowanceBase: family.config.baseAllowance,
+      initialIntimacy: family.config.initialIntimacy,
       allowanceLocked: child.allowanceLocked,
       nextAllowance: family.config.baseAllowance + (child.allowanceLocked ? child.allowanceLocked.amount : 0),
       pending: child.pending, redemptions: child.redemptions.slice(0, 20), pokedex: child.pokedex,
@@ -244,19 +287,30 @@
       if (c.feedDate === today) return err('今天已经投喂过啦');
       var pts = (c.rules && c.rules.feed !== undefined) ? c.rules.feed : f.rules.feed;
       if (!EN.canEarnWeek(c, f.config.weeklyCap, pts)) return err('本周加分已达上限 ' + f.config.weeklyCap);
-      c.feedStreak = (c.feedDate === EN.yesterdayKey()) ? c.feedStreak + 1 : 1;
+      var prevFeedDate = c.feedDate || '';
+      var comebackGap = prevFeedDate ? EN.daysSince(prevFeedDate, new Date()) : 0;
+      c.feedStreak = (prevFeedDate === EN.yesterdayKey()) ? c.feedStreak + 1 : 1;
       c.feedDate = today;
+      if (!Array.isArray(c.feedHistory)) c.feedHistory = [];
+      if (c.feedHistory.indexOf(today) < 0) { c.feedHistory.push(today); c.feedHistory.sort(); if (c.feedHistory.length > 60) c.feedHistory = c.feedHistory.slice(-60); }
+      var comebackEvent = null;
+      if (comebackGap >= 2) {
+        c.comebackCount = (c.comebackCount || 0) + 1;
+        c.lastComebackOn = today;
+        c.lastComebackGap = comebackGap;
+        comebackEvent = { gapDays: comebackGap, count: c.comebackCount };
+      }
       EN.addIntimacy(c, pts); EN.addXP(c, pts); EN.noteWeekEarn(c, pts);
-      ledger(f, c, pts, '每日作业投喂（连续第' + c.feedStreak + '天）', 'auto');
+      ledger(f, c, pts, '每日作业投喂（连续第' + c.feedStreak + '天）', 'auto', pts);
       EN.markDailyQuest(f, c, 'feed');   // v9: 每日任务板（离线同源）
       var bonus = 0;
       if (c.feedStreak > 0 && c.feedStreak % 7 === 0) {
         bonus = (c.rules && c.rules.streak !== undefined) ? c.rules.streak : f.rules.streak;
         EN.addIntimacy(c, bonus); EN.addXP(c, bonus); EN.noteWeekEarn(c, bonus);
-        ledger(f, c, bonus, '连续打卡 ' + c.feedStreak + ' 天奖励', 'auto');
+        ledger(f, c, bonus, '连续打卡 ' + c.feedStreak + ' 天奖励', 'auto', bonus);
       }
       var feedEvent = EN.rollFeedEvent(f, c);
-      return { ok: true, intimacy: c.intimacy, streakBonus: bonus, feedEvent: feedEvent, state: childMe(f, c) };
+      return { ok: true, intimacy: c.intimacy, streakBonus: bonus, feedEvent: feedEvent, comebackEvent: comebackEvent, state: childMe(f, c) };
     },
     '/api/pet/select': function (f, c, p) {
       if (c.pet) return err('本学期已选定灵伴，学期结束后才能重挑');
@@ -303,10 +357,16 @@
       c.redemptions.unshift({ id: 'rd' + Date.now() + Math.floor(Math.random() * 100), name: r.name, cost: r.cost, type: r.type, ts: new Date().toISOString(), status: status, requestedAt: null, fulfilled: status === 'fulfilled' });
       ledger(f, c, -r.cost, '兑换奖励：' + r.name + (r.type === 'cash' ? '（锁定下月零花钱加成 ' + r.cost + ' 元）' : ''), 'child');
       return { ok: true, state: childMe(f, c) };
+    },
+    '/api/goal/pin': function (f, c, p) {
+      var rid = p && p.rewardId ? String(p.rewardId) : null;
+      if (rid && !(f.rewards || []).some(function (r) { return r.id === rid; })) return err('奖励不存在或已下架');
+      c.pinnedRewardId = rid;
+      return { ok: true, pinnedRewardId: rid, state: childMe(f, c) };
     }
   };
   // 这些操作重放云端是安全的（幂等由业务校验兜底）
-  var OPLOG_APIS = { '/api/feed': 1, '/api/pet/select': 1, '/api/pet/nickname': 1, '/api/pet/allocate': 1, '/api/pet/revive': 1, '/api/redeem': 1 };
+  var OPLOG_APIS = { '/api/feed': 1, '/api/pet/select': 1, '/api/pet/nickname': 1, '/api/pet/allocate': 1, '/api/pet/revive': 1, '/api/redeem': 1, '/api/goal/pin': 1 };
   // 纯本地对战（不重放，结束时单独走 /api/battle/finish 结算）
   var BATTLE_APIS = { '/api/battle/start': 1, '/api/battle/move': 1, '/api/battle/state': 1 };
 
@@ -314,7 +374,8 @@
   function battleHandler(f, c, path, p) {
     if (path === '/api/battle/start') {
       if (!c.pet) return err('先选灵伴才能对战');
-      if (c.fainted) return err('灵伴饿晕了，先复活才能对战');
+      if (c.fainted) return err('灵伴在休眠茧里，先免费唤醒才能对战');
+      if (c.pausedAt) return err('暂停计期间好好休息，恢复后再对战');
       var mode = p.mode, opp = null;
       if (mode === 'sibling' || mode === 'coop') {
         opp = f.children[p.opponentId];
@@ -332,7 +393,10 @@
       if (!st || !st.familyIds || !st.familyIds.includes(f.id)) return err('战斗不存在或已结束');
       var res = BT.playerMove(p.battleId, f, c, p.skillIndex);
       if (res.error) return res;
-      if (res.finished) queueFinish(st);   // 结算：本地快照已加经验，云端再权威结算一次（pull 对齐去重）
+      if (res.finished) {
+        EN.markDailyQuest(f, c, 'battle');
+        queueFinish(st);   // 结算：上报权威结算（含 bossId 供首杀图鉴）
+      }
       return { ok: true, battle: res.state, finished: !!res.finished, state: childMe(f, c) };
     }
     if (path === '/api/battle/state') {
@@ -350,16 +414,17 @@
     else win = (st.winner === 'kids');
     S.pendingFinishes.push({
       battleId: st.id, mode: st.mode,
+      bossId: st.bossId || null,
       oppLevel: oppF ? oppF.level : (meF ? meF.level : 1),
       win: !!win, ts: Date.now()
     });
     persist();
-    setTimeout(flushFinishes, 1500);
+    setTimeout(flushFinishes, 100);
   }
 
   // —— 云端通信 ——
   function cloudPost(path, body) {
-    return fetch(CloudURL + path, {
+    return fetch(withCode(CloudURL + path), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + S.token },
       body: JSON.stringify(Object.assign({}, body || {}, { token: S.token }))
@@ -416,9 +481,9 @@
     clearTimeout(pullTimer);
     pullTimer = setTimeout(pull, delay || 1500);
   }
-  // 全量对齐：仅当本地无待重放操作时执行（否则以本地为准）
+  // 全量对齐：仅当本地无待重放操作且无待上报战斗结算时执行（否则以本地为准，防云端旧快照闪回）
   function pull() {
-    if (S.pulling || !S.token || S.oplog.length) return Promise.resolve();
+    if (S.pulling || !S.token || S.oplog.length || S.pendingFinishes.length) return Promise.resolve();
     S.pulling = true;
     return cloudPost('/api/sync/full', {}).then(function (r) {
       if (r.status === 200 && r.data && r.data.ok && r.data.family) {
@@ -472,6 +537,15 @@
     }
     S.lastState = state;
     if (!S.currentChildId) S.currentChildId = state.id;
+    // v13.6: 无待重放变更时把权威云端余额与共愿罐状态原地同步进 S.family，防止弱网/重启后旧快照回退
+    if (S.family && !S.oplog.length && !S.pendingFinishes.length) {
+      var fc = S.family.children && S.family.children[state.id];
+      if (fc && typeof state.intimacy === 'number') fc.intimacy = state.intimacy;
+      if ('sharedGoal' in state) {
+        S.family.sharedGoal = state.sharedGoal ? Object.assign({}, state.sharedGoal, { _fromView: true }) : null;
+      }
+      if (fc && 'pinnedRewardId' in state) fc.pinnedRewardId = state.pinnedRewardId;
+    }
     schedulePull(800);   // 云端响应到达说明在线：尽快刷新本地家庭工作副本（家长配置改动生效）
     persist();
   }
