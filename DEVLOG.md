@@ -4,6 +4,35 @@
 
 ---
 
+## 2026-12-28：v13.8 —— 深海星夜×琥珀金绘本 UI 重铸、财务一致性审计修复与 APK 升版
+
+**改了什么**
+1. **设计规范与全局视觉重铸（`DESIGN.md`、`public/style.css`、`public/app.js`、`public/index.html`、`public/sw.js`）**：
+   - 新增唯一设计规范 `DESIGN.md`（Apple HIG + MD3 移动基线 + 深海星夜 × 琥珀金绘本 Token）。
+   - 彻底清除赛博紫与浏览器默认纯蓝链接残留（含登录页分段栏、雷达图、演出弹窗、图鉴剪影、星图任务/线索卡片）。
+   - 重绘自然错落星尘背景与 8 属性专属柔光星环舞台；新增 `.bottom-dock-veil` 防穿帮渐变遮罩（消除底栏 10px 漏字缝隙）；隐藏刺眼原生白色滚动条；全站切 Tab 与快捷跳页统一 `scrollTopInstant()` 回顶；修复底部抽屉透底与叠压导航栏（`#14213a` 实色 + `z-index: 200/201`）。
+2. **孩子端精雕与家长端硬伤修复**：
+   - 登录页新增愿望球欢迎头与不清空表单的内联报错 `#auth_err`（`setAuthErr` 局部更新）。
+   - 孩子端顶栏精简为单行状态 + 2 个大热区工具键，声音/朗读/玩法/刷新/退出收纳进「星海工具箱」抽屉；30 格灰方格热力图升级为「14 日星辰轨迹点灯条」（点击展 30 日星历弹窗）；星图 D1–D7 全线统一线性星象 SVG 图标。
+   - 对战页动态查 `SpeciesMod.CHART` 修正崩山熊霸克制属性推荐、收敛按钮层级并新增兼容非 HTTPS 局域网的 `copyFriendCode()`；兑换页副标题去重并补「支取/兑换」动词；图鉴共鸣墙改高清灵伴立绘与柔和暗影剪影。
+   - 家长端修复「暂停计分」`nowrap` 防截断、头像暗底圆角承托、待办条紧凑化、账本 0 分弱化为 `—`、设置页 9 项分值规则末项跨两列对齐并去多余空格；静态缓存统一升至 `?v=35` / `hp-v35`。
+3. **财务一致性与 CI 红灯修复（`lib/engine.js`、`lib/battle.js`、`server.js`、`public/lib/local.js`、`test_smoke.js`、`deploy/*`）**：
+   - 修复 `test_smoke.js` `v13.7 A3` 硬编码 UTC 时间戳导致 GitHub Actions 双节点红灯，补 `TZ=Asia/Shanghai` 子进程实测及部署配置显式 `TZ=Asia/Shanghai`。
+   - 修复提前手动结算时 `monthSummary` 上下界相等导致永久月报收支全 `0` 错账（新增 `nextMonthKey` + `now` 时间截断）；统一 `monthSummary` / 微信月报 `report` 复式实扣守恒口径。
+   - 撤销对冲行标 `isUndo`/`noUndo`/`undoOf` 防二次撤销并按 `settledAt` 锁定提前结算前旧账；修正 `ledgerUndo` 暂停计拦截方向为 `rawTarget < 0 && c.pausedAt`；补齐 `settleMonth`/`report`/`sharedGoalClear`/`ledgerUndo`/`battleStart`/`battleFinish`/`adventureExplore` 前置 `ensureMonth`；补记 `hungerCheck`/`recordBossKill`/`rollFeedEvent`/`markDailyQuest` `actualDelta`；`local.js` 同步 `complaints`；重新生成 UMD。
+4. **版本与 APK 同步**：`server.js` `APP_VERSION` 与 `webview-apk/AndroidManifest.xml` 统一升至 `versionCode=15` / `versionName=v13.8`；`test_smoke.js` 版本断言同步更新。
+
+**怎么验证**
+- 财务与 UI 两批代码均各完成 2 轮独立只读盲审（最终均 `Pass: fatal 0 · important 0`）。
+- 全量测试 `npm test`（`TZ=UTC` 与 `TZ=Asia/Shanghai` 双时区各 535/0）+ `npm run test:anim`（68/0）全部通过。
+- APK：`灵汐大陆-v13.8.apk`（`13,815,967` bytes / `13.18 MB`，SHA-256 `dd7357bb8bb0da3d652946af5663d8bc5efc64222bc2cd1b6c89017925a1514b`，v2/v3 签名 `Verifies`，证书指纹与 `v13.7` 完全一致可直接覆盖安装，`assets/www/` 238 项含 `?v=35`/`hp-v35` 且不含 `apk/`，云端 `runtime-config.js` 与 `v13.7` 逐字节一致）。
+
+**遗留**
+- 云端部署升级至 `v13.8` 时，需将 `灵汐大陆-v13.8.apk` 上传覆盖云端 `public/apk/habitpet-latest.apk`（该目录按 `.gitignore` 排除，不入 Git）；否则旧 APK 端检查更新将提示 `v13.8` 但下载不到新包。
+- `public/app.js` 终轮弹窗修复与对战/兑换/图鉴/家长端在 `v13.8` 合并后建议真机手机安装 `灵汐大陆-v13.8.apk` 实点验收一轮手感。
+
+---
+
 ## 2026-10-16：v12.2 —— 试玩报告修正（语言逻辑统一 + Boss 数值重标定）
 
 **改了什么**

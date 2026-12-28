@@ -11,7 +11,8 @@ module.exports = {
     env: {
       NODE_ENV: 'production',
       PORT: 3000,
-      DATA_DIR: '/opt/habitpet/data'
+      DATA_DIR: '/opt/habitpet/data',
+      TZ: 'Asia/Shanghai'
     },
     log_date_format: 'YYYY-MM-DD HH:mm:ss Z',
     error_file: '/var/log/habitpet/err.log',

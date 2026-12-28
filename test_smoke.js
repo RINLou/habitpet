@@ -903,16 +903,19 @@ async function api(path, body, token) {
     const b9 = await api('/api/child', { name: '二娃', grade: 'G2' }, P9);
     const TB9 = (await api('/api/bind', { code: (await api('/api/child/bindcode', { childId: b9.childId }, P9)).code })).token;
     await api('/api/pet/select', { speciesId: 'firam' }, TB9);
-    // 出题是 4 选 3：为确定性验证「凑满2个发奖」，挑一个今天题面同时含 feed+battle 的孩子（每次约50%，最多试10个）
+    // 出题是 4 选 3：为确定性验证「凑满2个发奖」，挑一个今天题面同时含 feed+battle 的孩子（每次约50%）
+    // 注意：每家庭上限 6 个孩子（二娃已占 1 个），未命中时必须先删除临时孩子再重试，避免撞上限导致 1/32 偶发失败
     let TA9 = null, meA = null;
-    for (let att = 0; att < 10 && !TA9; att++) {
+    for (let att = 0; att < 24 && !TA9; att++) {
       const c9 = await api('/api/child', { name: '大娃' + att, grade: 'G3' }, P9);
+      if (!c9.childId) { console.log('  [dbg] addChild失败:', JSON.stringify(c9)); break; }
       const t9 = (await api('/api/bind', { code: (await api('/api/child/bindcode', { childId: c9.childId }, P9)).code })).token;
       await api('/api/pet/select', { speciesId: 'volt' }, t9);
       const m9 = await api('/api/me', {}, t9);
-      if (!m9.dailyQuests) { console.log('  [dbg] me异常响应:', JSON.stringify(m9).slice(0, 200)); continue; }
+      if (!m9.dailyQuests) { console.log('  [dbg] me异常响应:', JSON.stringify(m9).slice(0, 200)); await api('/api/child/delete', { childId: c9.childId, pin: '1234' }, P9); continue; }
       const ids = m9.dailyQuests.quests.map(q => q.id);
       if (ids.includes('feed') && ids.includes('battle')) { TA9 = t9; meA = m9; }
+      else { await api('/api/child/delete', { childId: c9.childId, pin: '1234' }, P9); }
     }
     ok('找到题面含feed+battle的孩子(确定性验证前提)', !!TA9);
     ok('me含v9字段:赛季Boss/任务板3题/出战null/遭遇图鉴', !!meA.boss && !!meA.boss.id && meA.dailyQuests && meA.dailyQuests.quests.length === 3 && meA.dailyQuests.reward === 5 && meA.battleLoadout === null && meA.pokedexKills && meA.pokedexSeen);
@@ -1122,9 +1125,9 @@ async function api(path, body, token) {
     ok('v13.7 账本记录提前支取 ¥100 与折损 20', !!cashLg, cashLg && cashLg.reason);
     const rep7 = await api('/api/report', {}, P7);
     ok('v13.7 微信月报输出本月零花钱与下月预计', rep7.ok && rep7.text.includes('本月零花钱') && rep7.text.includes('下月预计'), rep7.text);
-    // 5) 版本与盲审回归：APP_VERSION 同步 v13.7 APK(14/v13.7)、兑换账目禁止撤销防双付、cashAmount:null 拒 400、汇率联动校验、手动结算防跨月重结
+    // 5) 版本与盲审回归：APP_VERSION 同步 v13.8 APK(15/v13.8)、兑换账目禁止撤销防双付、cashAmount:null 拒 400、汇率联动校验、手动结算防跨月重结
     const avNow = await fetch(B + '/api/appversion').then(r => r.json());
-    ok('v13.7 APP_VERSION 与 v13.7 APK 一致(14/v13.7)', avNow.ok && avNow.versionCode === 14 && avNow.versionName === 'v13.7', avNow);
+    ok('v13.8 APP_VERSION 与 v13.8 APK 一致(15/v13.8)', avNow.ok && avNow.versionCode === 15 && avNow.versionName === 'v13.8', avNow);
     const cashLgUndo = await api('/api/ledger/undo', { ledgerId: cashLg.id, pin: '1234' }, P7);
     ok('v13.7 兑换账目禁止直接撤销防双付', !!cashLgUndo.error && cashLgUndo.error.includes('兑换'), cashLgUndo);
     const badCashNull = await api('/api/reward', { name: '空现金', cost: 120, cashAmount: null, type: 'cash' }, P7);
@@ -1145,15 +1148,28 @@ async function api(path, body, token) {
     // A2: /api/redeem 已移出 local.js 离线队列，强制直连云端
     const localSrc = fs.readFileSync(path.join(__dirname, 'public', 'lib', 'local.js'), 'utf8');
     ok('v13.7 A2 /api/redeem 已移出离线队列与本地 handler', !localSrc.includes("'/api/redeem'"));
-    // A3: monthSummary 按本地自然日计算（2026-12-31T20:00:00.000Z 在 UTC+8/+9 均已进入 2027-01-01，不得算进 2026-12）
+    // A3: monthSummary 按本地自然日计算：
+    //   1) 任意宿主时区（含 CI 的 UTC）下，构造宿主本地 2027-01-01 00:30 与 2026-12-15 08:00 校验跨月切分；
+    //   2) 额外在子进程 TZ=Asia/Shanghai 下实测 2026-12-31T20:00:00.000Z（UTC 仍在 12-31，东八区已入 01-01）必须被排除出 2026-12
     const tzKid = { id: 'tz1', name: '时区娃', intimacy: 100, xp: 0, level: 2, pet: { speciesId: 'volt', nickname: '小电', stats: { str: 1, agi: 1, int: 1, vit: 1, luk: 1 }, freePoints: 0, skills: [], maxHpBonus: 0 }, monthKey: '2026-12', complaints: [], feedStreak: 0, monthlyReports: [] };
     const tzFam = { config: { baseAllowance: 0, pointsToYuan: 1, initialIntimacy: 0 }, rules: { noComplaint: 20 }, children: { tz1: tzKid }, ledger: [
-      { id: 'tzl1', childId: 'tz1', ts: '2026-12-31T20:00:00.000Z', delta: 50, xp: 50, reversed: false },
-      { id: 'tzl2', childId: 'tz1', ts: '2026-12-15T08:00:00.000Z', delta: 30, xp: 30, reversed: false }
+      { id: 'tzl1', childId: 'tz1', ts: new Date(2027, 0, 1, 0, 30, 0).toISOString(), delta: 50, xp: 50, reversed: false },
+      { id: 'tzl2', childId: 'tz1', ts: new Date(2026, 11, 15, 8, 0, 0).toISOString(), delta: 30, xp: 30, reversed: false }
     ] };
-    EN.ensureMonth(tzFam, tzKid, new Date('2027-01-01T10:00:00'));
+    EN.ensureMonth(tzFam, tzKid, new Date(2027, 0, 1, 10, 0, 0));
     const tzSum = tzKid.monthlyReports[0] && tzKid.monthlyReports[0].summary;
-    ok('v13.7 A3 monthSummary 按本地时区排除跨月 UTC 账目', tzSum && tzSum.intimacyDelta === 30 && tzSum.entries === 1, tzSum);
+    ok('v13.7 A3 monthSummary 按本地时区排除跨月账目(全时区稳定)', tzSum && tzSum.intimacyDelta === 30 && tzSum.entries === 1, tzSum);
+    const { spawnSync } = require('child_process');
+    const tzSub = spawnSync(process.execPath, ['-e', [
+      "const EN = require('./lib/engine');",
+      "const k = { id: 'tzs', name: '东八娃', intimacy: 100, xp: 0, level: 2, pet: { speciesId: 'volt', nickname: '小电', stats: { str: 1, agi: 1, int: 1, vit: 1, luk: 1 }, freePoints: 0, skills: [], maxHpBonus: 0 }, monthKey: '2026-12', complaints: [], feedStreak: 0, monthlyReports: [] };",
+      "const f = { config: { baseAllowance: 0, pointsToYuan: 1, initialIntimacy: 0 }, rules: { noComplaint: 20 }, children: { tzs: k }, ledger: [{ id: 'a', childId: 'tzs', ts: '2026-12-31T20:00:00.000Z', delta: 50, xp: 50, reversed: false }, { id: 'b', childId: 'tzs', ts: '2026-12-15T08:00:00.000Z', delta: 30, xp: 30, reversed: false }] };",
+      "EN.ensureMonth(f, k, new Date('2027-01-01T10:00:00+08:00'));",
+      "console.log(JSON.stringify(k.monthlyReports[0].summary));"
+    ].join(' ')], { cwd: __dirname, env: Object.assign({}, process.env, { TZ: 'Asia/Shanghai' }), encoding: 'utf8' });
+    let tzSubSum = null;
+    try { tzSubSum = JSON.parse(String(tzSub.stdout || '').trim()); } catch (_) {}
+    ok('v13.7 A3 子进程 TZ=Asia/Shanghai 排除 2026-12-31T20:00Z 跨月账目', tzSub.status === 0 && tzSubSum && tzSubSum.intimacyDelta === 30 && tzSubSum.entries === 1, tzSubSum || tzSub.stderr);
     // B4a: 触底扣分后取消投诉/撤销账目不白赚差额
     const kPoor = await api('/api/child', { name: '小穷', grade: 'G3' }, P7);
     const idPoor = kPoor.childId || (kPoor.child && kPoor.child.id);
@@ -1205,6 +1221,104 @@ async function api(path, body, token) {
     // feed 账目带 actualDelta
     const hasFeedAct = /每日作业投喂[\s\S]{0,80}actualDelta:\s*actFeed/.test(srvSrc) && /连续打卡[\s\S]{0,80}actualDelta:\s*actBonus/.test(srvSrc);
     ok('v13.7 feed 投喂与连签账目均记录 actualDelta', hasFeedAct);
+
+    // 8) 财务全链路一致性深度审计回归（对冲防再撤 / 提前结算锁旧账 / 复式守恒 / 补齐入口 ensureMonth）
+    // 8a: 给小穷绑定并选灵伴后测试：撤销对冲行带 isUndo+noUndo+undoOf+负向 xp 且禁止二次撤销
+    const bcPoor = await api('/api/child/bindcode', { childId: idPoor }, P7);
+    const TPoor = (await api('/api/bind', { code: bcPoor.code })).token;
+    await api('/api/pet/select', { speciesId: 'volt' }, TPoor);
+    const manUndo1 = await api('/api/manual', { childId: idPoor, delta: 40, reason: '防再撤原账' }, P7);
+    const origLg1 = manUndo1.family.ledger.find(l => l.childId === idPoor && l.reason.includes('防再撤原账'));
+    const undoRes1 = await api('/api/ledger/undo', { ledgerId: origLg1.id, pin: '1234' }, P7);
+    const undoRow1 = undoRes1.family.ledger.find(l => l.undoOf === origLg1.id);
+    ok('v13.7.1 撤销对冲行带 noUndo/isUndo/undoOf 与负向 xp', undoRes1.ok && undoRow1 && undoRow1.noUndo === true && undoRow1.isUndo === true && undoRow1.xp === -40, undoRow1);
+    const undoTwice = await api('/api/ledger/undo', { ledgerId: undoRow1.id, pin: '1234' }, P7);
+    ok('v13.7.1 撤销对冲行禁止二次撤销', !!undoTwice.error && undoTwice.error.includes('对冲'), undoTwice);
+
+    // 8b: monthSummary 复式会计守恒（正常撤销归零 / 触底撤销账实守恒 / 触底投诉取消归零 / 旧数据无 undoOf 不双扣）
+    const accKid = { id: 'ac1', name: '会计娃', intimacy: 0, xp: 0, level: 1, pet: { speciesId: 'volt', nickname: '小电', stats: { str: 1, agi: 1, int: 1, vit: 1, luk: 1 }, freePoints: 0, skills: [], maxHpBonus: 0 }, monthKey: '2026-12', complaints: [], feedStreak: 0, monthlyReports: [] };
+    const accFam = { config: { baseAllowance: 0, pointsToYuan: 1, initialIntimacy: 0 }, rules: { noComplaint: 0 }, children: { ac1: accKid }, ledger: [
+      // 正常 +50 后全额撤销 -50 → 净变动 0
+      { id: 'a1', childId: 'ac1', ts: new Date(2026, 11, 5, 10, 0).toISOString(), delta: 50, actualDelta: 50, xp: 50, reversed: true },
+      { id: 'a2', childId: 'ac1', ts: new Date(2026, 11, 5, 10, 5).toISOString(), delta: -50, actualDelta: -50, xp: -50, reversed: false, isUndo: true, noUndo: true, undoOf: 'a1', reason: '撤销：a1' },
+      // +50 后消费 -40，再撤销原 +50 触底仅扣 -10 → 真实净变动 50 - 40 - 10 = 0
+      { id: 'b1', childId: 'ac1', ts: new Date(2026, 11, 6, 10, 0).toISOString(), delta: 50, actualDelta: 50, xp: 50, reversed: true },
+      { id: 'b2', childId: 'ac1', ts: new Date(2026, 11, 6, 10, 2).toISOString(), delta: -40, actualDelta: -40, xp: 0, reversed: false },
+      { id: 'b3', childId: 'ac1', ts: new Date(2026, 11, 6, 10, 5).toISOString(), delta: -10, actualDelta: -10, xp: -50, reversed: false, isUndo: true, noUndo: true, undoOf: 'b1', reason: '撤销：b1' },
+      // 余额 20 投诉 -50（实扣 -20）+ 取消投诉退回 +20 → 净变动 0
+      { id: 'c1', childId: 'ac1', ts: new Date(2026, 11, 7, 10, 0).toISOString(), delta: -50, actualDelta: -20, xp: 0, reversed: false, noUndo: true },
+      { id: 'c2', childId: 'ac1', ts: new Date(2026, 11, 7, 10, 5).toISOString(), delta: 20, actualDelta: 20, xp: 0, reversed: false, noUndo: true },
+      // 历史旧数据：reversed=true + 无 undoOf 的旧「撤销：」行 → 均跳过不双扣
+      { id: 'd1', childId: 'ac1', ts: new Date(2026, 11, 8, 10, 0).toISOString(), delta: 30, xp: 30, reversed: true },
+      { id: 'd2', childId: 'ac1', ts: new Date(2026, 11, 8, 10, 5).toISOString(), delta: -30, xp: 0, reversed: false, reason: '撤销：旧手动加分' },
+      // 唯一真实有效正收入 +25
+      { id: 'e1', childId: 'ac1', ts: new Date(2026, 11, 9, 10, 0).toISOString(), delta: 25, actualDelta: 25, xp: 25, reversed: false }
+    ] };
+    EN.ensureMonth(accFam, accKid, new Date(2027, 0, 1, 10, 0));
+    const accSum = accKid.monthlyReports[0] && accKid.monthlyReports[0].summary;
+    ok('v13.7.1 monthSummary 复式守恒(撤销归零/触底守恒/旧数据不双扣=净+25)', accSum && accSum.intimacyDelta === 25 && accSum.xpDelta === 25, accSum);
+
+    // 8c: 提前手动结算后，禁止撤销结算前旧账，允许撤销结算后新账，且微信月报按实扣计算
+    const regAud = await api('/api/register', { username: 'v137aud_' + Date.now(), password: 'password123', familyName: '审计测试家' });
+    const PA = regAud.token;
+    const ka = await api('/api/child', { name: '小审', grade: 'G4' }, PA);
+    const idA = ka.childId || (ka.child && ka.child.id);
+    await api('/api/config', { initialIntimacy: 0, baseAllowance: 0 }, PA);
+    // 先清零初始 100（新建孩子带默认 initialIntimacy=100）→ 扣到 20，再测触底投诉 + 取消投诉后微信月报净额
+    await api('/api/manual', { childId: idA, delta: -80, reason: '调至20' }, PA);
+    const cpA = await api('/api/complaint', { childId: idA, source: 'teacher', delta: 50, reason: '月报实扣测试' }, PA);
+    await api('/api/complaint/cancel', { childId: idA, recId: cpA.complaintId }, PA);
+    const repA = await api('/api/report', {}, PA);
+    // 本月收支应为 +20 -100（-80 和实扣 -20，绝不是 -80 + -50 = -130！）
+    ok('v13.7.1 微信月报按实扣统计(本月 +20 -100 而非 -130)', repA.ok && repA.text.includes('本月 +20 -100'), repA.text);
+    // 记录一笔结算前账目 → 手动提前结算 → 尝试撤销结算前账目应被拒
+    const preSettle = await api('/api/manual', { childId: idA, delta: 35, reason: '结算前旧账' }, PA);
+    const preLg = preSettle.family.ledger.find(l => l.childId === idA && l.reason.includes('结算前旧账'));
+    await new Promise(r => setTimeout(r, 20));
+    const stEarly = await api('/api/settle/month', { pin: '1234' }, PA);
+    ok('v13.7.1 提前手动结算成功且 currentAllowance 带 settledAt', stEarly.ok && !!stEarly.family.children[0].currentAllowance.settledAt, stEarly.family && stEarly.family.children[0].currentAllowance);
+    // 盲审 Fatal 回归：手动提前结算生成的月报存档 summary 必须如实统计当月收支（-80 -20 +20 +35 = -45，绝非全 0）
+    const monEarly = await api('/api/monthly', { childId: idA }, PA);
+    const earlyRep = monEarly.ok && monEarly.children[0] && monEarly.children[0].reports[0];
+    ok('v13.7.1 手动提前结算月报 summary 账实守恒(intimacyDelta=-45, entries=4，绝非全0)', earlyRep && earlyRep.summary && earlyRep.summary.intimacyDelta === -45 && earlyRep.summary.entries === 4, earlyRep && earlyRep.summary);
+    const undoPre = await api('/api/ledger/undo', { ledgerId: preLg.id, pin: '1234' }, PA);
+    ok('v13.7.1 提前结算前的当月账目禁止事后撤销', !!undoPre.error && undoPre.error.includes('提前结算'), undoPre);
+    await new Promise(r => setTimeout(r, 20));
+    const postSettle = await api('/api/manual', { childId: idA, delta: 15, reason: '结算后新账' }, PA);
+    const postLg = postSettle.family.ledger.find(l => l.childId === idA && l.reason.includes('结算后新账'));
+    // 盲审 Important 回归：暂停计期间允许撤销扣分(退分)，禁止撤销加分(扣分)
+    await api('/api/pause', { childId: idA, on: true }, PA);
+    const undoPlusPaused = await api('/api/ledger/undo', { ledgerId: postLg.id, pin: '1234' }, PA);
+    ok('v13.7.1 暂停计期间禁止撤销加分(倒扣余额被拦截)', !!undoPlusPaused.error && undoPlusPaused.error.includes('暂停计'), undoPlusPaused);
+    await api('/api/pause', { childId: idA, on: false }, PA);
+    const postNeg = await api('/api/manual', { childId: idA, delta: -5, reason: '结算后扣5' }, PA);
+    const postNegLg = postNeg.family.ledger.find(l => l.childId === idA && l.reason.includes('结算后扣5'));
+    await api('/api/pause', { childId: idA, on: true }, PA);
+    const undoNegPaused = await api('/api/ledger/undo', { ledgerId: postNegLg.id, pin: '1234' }, PA);
+    ok('v13.7.1 暂停计期间允许撤销扣分(原路退分放行)', undoNegPaused.ok && undoNegPaused.family.children[0].intimacy === 15, undoNegPaused);
+    await api('/api/pause', { childId: idA, on: false }, PA);
+    const undoPost = await api('/api/ledger/undo', { ledgerId: postLg.id, pin: '1234' }, PA);
+    ok('v13.7.1 提前结算之后新记账目仍可正常撤销', undoPost.ok && undoPost.family.children[0].intimacy === 0, undoPost);
+
+    // 8d: 盲审 Important 回归：hungerCheck 触底实扣记 actualDelta/after；recordBossKill 记 actualDelta；settleMonth/report 前置 ensureMonth
+    const hKid = { id: 'hk', name: '饥饿娃', intimacy: 3, xp: 0, level: 2, pet: { speciesId: 'volt', nickname: '小电', stats: { str: 1, agi: 1, int: 1, vit: 1, luk: 1 }, freePoints: 0, skills: [], maxHpBonus: 0 }, feedDate: '2026-12-01', hungerPenaltyDate: '', fainted: false, pausedAt: null };
+    const hFam = { config: { absenceMode: 'strict', holidayMode: false }, ledger: [], children: { hk: hKid } };
+    EN.hungerCheck(hFam, hKid, new Date('2026-12-04T10:00:00'));
+    ok('v13.7.1 hungerCheck 严格模式触底实扣记录 actualDelta=-3 与 after=0', hFam.ledger[0] && hFam.ledger[0].actualDelta === -3 && hFam.ledger[0].after === 0, hFam.ledger[0]);
+    const BT = require('./lib/battle');
+    const bKid = { id: 'bk', name: '首杀神兽娃', intimacy: 100, xp: 1500, level: 22, pet: { speciesId: 'dragon', nickname: '曜天' }, pokedexKills: {}, pokedexSeen: {} };
+    const bFam = { ledger: [], children: { bk: bKid } };
+    BT.recordBossKill(bFam, bKid, 'boss_mount', '崩山熊霸');
+    ok('v13.7.1 recordBossKill 账本记录 actualDelta', bFam.ledger[0] && typeof bFam.ledger[0].actualDelta === 'number' && bFam.ledger[0].actualDelta === bKid.intimacy - 100, bFam.ledger[0]);
+
+    const hasSgClearEM = /async sharedGoalClear\([\s\S]{0,900}engine\.ensureMonth\(f, kid\)/.test(srvSrc);
+    const hasUndoEM = /async ledgerUndo\([\s\S]{0,1200}engine\.ensureMonth\(f, c\)/.test(srvSrc);
+    const hasBattleStartEM = /async battleStart\([\s\S]{0,250}engine\.ensureMonth\(f, me\)/.test(srvSrc);
+    const hasBattleFinishEM = /async battleFinish\([\s\S]{0,250}engine\.ensureMonth\(f, c\)/.test(srvSrc);
+    const hasAdvEM = /async adventureExplore\([\s\S]{0,250}engine\.ensureMonth\(f, c\)/.test(srvSrc);
+    const hasSettlePreEM = /async settleMonth\([\s\S]{0,400}engine\.ensureMonth\(f, c\);[\s\S]{0,200}c\.monthKey = null;/.test(srvSrc);
+    const hasReportEM = /async report\([\s\S]{0,300}engine\.ensureMonth\(f, c\)/.test(srvSrc);
+    ok('v13.7.1 全量改分/退分/结算/月报入口均已前置 ensureMonth', hasSgClearEM && hasUndoEM && hasBattleStartEM && hasBattleFinishEM && hasAdvEM && hasSettlePreEM && hasReportEM, { hasSgClearEM, hasUndoEM, hasBattleStartEM, hasBattleFinishEM, hasAdvEM, hasSettlePreEM, hasReportEM });
   }
 
   console.log(`\n========== 结果：${pass} 通过 / ${fail} 失败 ==========`);

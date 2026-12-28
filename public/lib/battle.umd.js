@@ -169,10 +169,10 @@ function recordBossKill(fam, child, bossId, bossName) {
   const def = bossDefById(bossId);
   const spId = def ? def.speciesId : null;
   if (spId && !child.pokedexSeen[spId]) child.pokedexSeen[spId] = new Date().toISOString();
-  addIntimacy(child, FIRST_KILL_REWARD);
+  const actKill = addIntimacy(child, FIRST_KILL_REWARD);
   fam.ledger.unshift({
     id: store.newId('l'), ts: new Date().toISOString(),
-    childId: child.id, childName: child.name, delta: FIRST_KILL_REWARD, xp: 0,
+    childId: child.id, childName: child.name, delta: FIRST_KILL_REWARD, actualDelta: actKill, xp: 0,
     reason: `🏅 首杀图鉴：首次击败「${bossName || (def && def.name) || bossId}」（图鉴点亮 +${FIRST_KILL_REWARD} 羁绊）`,
     by: 'system', after: child.intimacy
   });

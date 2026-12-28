@@ -51,8 +51,39 @@ const ICONS = {
   key: '<circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/>',
   x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
   star: '<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>',
-  target: '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>'
+  target: '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>',
+  moon: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
+  waves: '<path d="M2 6c.6.5 1.2 1 2.5 1C7 7 7 5 9.5 5c2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/><path d="M2 12c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/><path d="M2 18c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/>',
+  leaf: '<path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/>',
+  mountain: '<path d="m8 3 4 8 5-5 5 15H2L8 3z"/>',
+  gem: '<path d="M6 3h12l4 6-10 13L2 9Z"/><path d="M11 3 8 9l4 13 4-13-3-6"/><path d="M2 9h20"/>',
+  moreHorizontal: '<circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/><circle cx="5" cy="12" r="1.5"/>'
 };
+// 星图节点统一线性星象图标（彻底告别系统原生 Emoji 混拼）
+function adventureNodeIconHtml(n) {
+  const id = String((n && n.id) || '');
+  const icon = String((n && n.icon) || '');
+  if (id.includes('ember') || icon.includes('🔥')) return ic('flame', 'sm');
+  if (id.includes('moon') || id.includes('tide') || icon.includes('🌙')) return ic('moon', 'sm');
+  if (id.includes('bridge') || id.includes('shadow') || icon.includes('🌉') || icon.includes('🌊')) return ic('waves', 'sm');
+  if (id.includes('rain') || id.includes('green') || id.includes('forest') || icon.includes('🌿')) return ic('leaf', 'sm');
+  if (id.includes('stone') || id.includes('pass') || id.includes('mount') || icon.includes('⛰')) return ic('mountain', 'sm');
+  if (id.includes('crystal') || icon.includes('💎') || icon.includes('🔮')) return ic('gem', 'sm');
+  if (id.includes('sanctum') || id.includes('star') || icon.includes('💫') || icon.includes('✦')) return ic('sparkles', 'sm');
+  return ic('compass', 'sm');
+}
+function scrollTopInstant() {
+  try { window.scrollTo({ top: 0, behavior: 'instant' }); } catch (_) { window.scrollTo(0, 0); }
+}
+function bossCountersText(defEl) {
+  const sm = window.SpeciesMod;
+  if (!sm || !sm.CHART || !sm.ELEMENT_NAMES || !defEl) return '';
+  const list = [];
+  for (const [atkEl, map] of Object.entries(sm.CHART)) {
+    if (map && map[defEl] > 1 && sm.ELEMENT_NAMES[atkEl]) list.push(sm.ELEMENT_NAMES[atkEl]);
+  }
+  return list.join(' / ');
+}
 function aTitleFallback(s) { return s === '记录今天的闪光点' ? '星图冒险' : (s || '今日星途'); }
 function ic(name, cls) {
   const d = ICONS[name];
@@ -557,7 +588,7 @@ function radarSVG(stats) {
     labels += `<text x="${lx}" y="${ly}" font-size="12" fill="#b4bfe6" text-anchor="middle" dominant-baseline="central">${name} ${stats[k]}</text>`;
   });
   let val = ''; keys.forEach(([k], i) => { const [x, y] = pt(i, stats[k]); val += x + ',' + y + ' '; });
-  return `<svg width="188" height="184" viewBox="0 0 180 176">${grid}${axis}<polygon points="${val}" fill="rgba(124,140,255,.32)" stroke="#8fa0ff" stroke-width="2"/>${labels}</svg>`;
+  return `<svg width="188" height="184" viewBox="0 0 180 176">${grid}${axis}<polygon points="${val}" fill="rgba(240,202,123,.26)" stroke="#f0ca7b" stroke-width="2"/>${labels}</svg>`;
 }
 
 // 敏感操作 PIN 二次确认：结算 / 改规则 / 撤销账本 / 删投诉。
@@ -725,42 +756,57 @@ async function checkAppUpdate() {
 }
 
 // ============================================================
-// 认证视图
+// 认证视图（v13.8 深海星夜绘本欢迎页）
 // ============================================================
 let authTab = 'login', authIdentity = 'parent';
+function setAuthErr(msg) {
+  const el = $('#auth_err');
+  if (!el) { if (msg) toast(msg, true); return; }
+  if (!msg) { el.textContent = ''; el.classList.add('hidden'); }
+  else { el.textContent = msg; el.classList.remove('hidden'); }
+}
 function renderAuth() {
   $('#app').innerHTML = `
-    <div class="topbar"><div class="title">✦ 灵汐大陆</div><div class="who">让每个好习惯，点亮一颗星</div></div>
-    <div class="tabs">
-      <div class="tab ${authTab === 'login' ? 'on' : ''}" onclick="authTab='login';renderAuth()">登录</div>
-      <div class="tab ${authTab === 'reg' ? 'on' : ''}" onclick="authTab='reg';renderAuth()">注册家庭</div>
-    </div>
-    ${authTab === 'login' ? `
-      <div class="tabs">
-        <div class="tab ${authIdentity === 'parent' ? 'on' : ''}" onclick="authIdentity='parent';renderAuth()">👨‍👩‍👧 我是家长</div>
-        <div class="tab ${authIdentity === 'child' ? 'on' : ''}" onclick="authIdentity='child';renderAuth()">🧒 我是孩子</div>
+    <div class="auth-shell">
+      <div class="auth-hero">
+        <div class="auth-orb-wrap"><img src="img/wishball.webp" alt=""></div>
+        <div class="auth-title">灵汐大陆</div>
+        <div class="auth-sub">孩子的每一个好习惯，都会在另一个世界化作光</div>
       </div>
-      ${authIdentity === 'parent' ? `
-      <div class="card">
-        <label>账号名</label><input id="lg_u" placeholder="家长账号">
-        <label>密码</label><input id="lg_p" type="password" placeholder="密码">
-        <button class="btn" onclick="doLogin()">登录</button>
-        <div class="muted-line" style="text-align:center"><a href="#" onclick="forgotFlow();return false">忘记密码或 PIN？</a></div>
-      </div>` : `
-      <div class="card">
-        <div class="okbox">在孩子手机上输入家长给的 8 位绑定码即可绑定（30 分钟内有效，绑定后本机长期免登录）</div>
-        <label>绑定码</label><input id="bd_c" inputmode="numeric" maxlength="8" placeholder="8 位数字">
-        <button class="btn" onclick="doBind()">绑定</button>
-      </div>`}` : `
-      <div class="card">
-        <label>账号名（3-32位字母/数字/下划线）</label><input id="rg_u" placeholder="字母/数字/下划线，3-32 位">
-        <label>密码（至少6位）</label><input id="rg_p" type="password">
-        <label>家庭名称</label><input id="rg_n" placeholder="例如 幸福之家">
-        <label>密保问题（忘记密码/PIN 时用于找回）</label><input id="rg_sq" placeholder="例如 我的小学叫什么">
-        <label>密保答案</label><input id="rg_sa" placeholder="答案（不分大小写）">
-        <button class="btn" onclick="doRegister()">创建家庭</button>
-        <div class="muted-line">注册后你就是本家庭的家长管理员；密保问题务必填写，忘了密码只能靠它找回</div>
-      </div>`}
+      <div class="tabs">
+        <div class="tab ${authTab === 'login' ? 'on' : ''}" onclick="authTab='login';renderAuth()">登录</div>
+        <div class="tab ${authTab === 'reg' ? 'on' : ''}" onclick="authTab='reg';renderAuth()">注册家庭</div>
+      </div>
+      ${authTab === 'login' ? `
+        <div class="tabs">
+          <div class="tab ${authIdentity === 'parent' ? 'on' : ''}" onclick="authIdentity='parent';renderAuth()">${ic('shield', 'sm')}<span>我是家长</span></div>
+          <div class="tab ${authIdentity === 'child' ? 'on' : ''}" onclick="authIdentity='child';renderAuth()">${ic('sparkles', 'sm')}<span>我是孩子</span></div>
+        </div>
+        ${authIdentity === 'parent' ? `
+        <div class="card">
+          <label>账号名</label><input id="lg_u" placeholder="家长账号">
+          <label>密码</label><input id="lg_p" type="password" placeholder="密码">
+          <div id="auth_err" class="auth-inline-err hidden" role="alert"></div>
+          <button class="btn" onclick="doLogin()">进入星海</button>
+          <div style="text-align:center"><a class="auth-forgot-link" href="#" onclick="forgotFlow();return false">忘记密码或 PIN？</a></div>
+        </div>` : `
+        <div class="card">
+          <div class="okbox">输入家长给的 8 位绑定码即可绑定（30 分钟内有效，绑定后本机长期免登录）</div>
+          <label>绑定码</label><input id="bd_c" inputmode="numeric" maxlength="8" placeholder="请输入 8 位数字绑定码">
+          <div id="auth_err" class="auth-inline-err hidden" role="alert"></div>
+          <button class="btn" onclick="doBind()">绑定灵伴</button>
+        </div>`}` : `
+        <div class="card">
+          <label>账号名（3-32位字母/数字/下划线）</label><input id="rg_u" placeholder="字母/数字/下划线，3-32 位">
+          <label>密码（至少6位）</label><input id="rg_p" type="password">
+          <label>家庭名称</label><input id="rg_n" placeholder="例如 星海之家">
+          <label>密保问题（忘记密码/PIN 时用于找回）</label><input id="rg_sq" placeholder="例如 我的小学叫什么">
+          <label>密保答案</label><input id="rg_sa" placeholder="答案（不分大小写）">
+          <div id="auth_err" class="auth-inline-err hidden" role="alert"></div>
+          <button class="btn" onclick="doRegister()">创建家庭</button>
+          <div class="muted-line">注册后你就是本家庭的守护人；密保问题务必填写，忘记密码只能靠它找回</div>
+        </div>`}
+    </div>
   `;
 }
 // 找回流程：App 内弹窗分步进行（不用 prompt/confirm，手机部分浏览器会禁用它们导致"点了没反应"）
@@ -798,8 +844,9 @@ async function forgotSubmit(mode) {
   toast('重置成功，去登录吧');
 }
 async function doLogin() {
+  setAuthErr('');
   const r = await api('/api/login', { username: $('#lg_u').value, password: $('#lg_p').value });
-  if (r.error) return toast(r.error, true);
+  if (r.error) return setAuthErr(r.error);
   token = r.token; role = 'parent'; fam = r.family;
   localStorage.setItem('hp_token', token); localStorage.setItem('hp_role', role);
   if (window.LSDB && r.family) { try { await LSDB.kvSet('family_snapshot', r.family); } catch (e) {} }
@@ -807,8 +854,9 @@ async function doLogin() {
   renderParent();
 }
 async function doRegister() {
+  setAuthErr('');
   const r = await api('/api/register', { username: $('#rg_u').value, password: $('#rg_p').value, familyName: $('#rg_n').value, securityQ: $('#rg_sq').value, securityA: $('#rg_sa').value });
-  if (r.error) return toast(r.error, true);
+  if (r.error) return setAuthErr(r.error);
   token = r.token; role = 'parent'; fam = r.family;
   localStorage.setItem('hp_token', token); localStorage.setItem('hp_role', role);
   if (window.LocalRT) LocalRT.onAuth(token, 'parent');
@@ -816,8 +864,11 @@ async function doRegister() {
   renderParent();
 }
 async function doBind() {
-  const r = await api('/api/bind', { code: $('#bd_c').value });
-  if (r.error) return toast(r.error, true);
+  setAuthErr('');
+  const code = String($('#bd_c') ? $('#bd_c').value : '').trim();
+  if (!code) return setAuthErr('请先输入家长给的 8 位绑定码');
+  const r = await api('/api/bind', { code });
+  if (r.error) return setAuthErr(r.error);
   token = r.token; role = 'child';
   localStorage.setItem('hp_token', token); localStorage.setItem('hp_role', role);
   if (window.LocalRT) await LocalRT.onAuth(token, 'child');
@@ -878,33 +929,31 @@ function renderChild() {
   if (!me) return;
   if (!me.pet) return renderSpeciesPicker();
   const paused = me.paused;
+  const prologueSeen = !!localStorage.getItem('hp_prologue_seen:' + (me && me.id || 'guest'));
   if (!localStorage.getItem('hp_guide_seen')) {
     localStorage.setItem('hp_guide_seen', '1');
-    if (localStorage.getItem('hp_prologue_seen:' + (me && me.id || 'guest'))) openGuide();
+    if (prologueSeen) openGuide();
   }
   const fk = 'hp_fortune_' + new Date().toDateString();
-  if (!localStorage.getItem(fk)) { localStorage.setItem(fk, '1'); setTimeout(() => toast('🔭 今日星运：' + pickDaily(FORTUNES, me.id), false, true), 900); }
+  if (prologueSeen && !localStorage.getItem(fk)) { localStorage.setItem(fk, '1'); setTimeout(() => toast('🔭 今日星运：' + pickDaily(FORTUNES, me.id), false, true), 900); }
   $('#app').innerHTML = `
     <div class="topbar">
       <div class="topbar-left">
         <div class="title">${esc(me.name)}${me.holidayMode ? ` <span class="top-chip holiday">${ic('sun', 'sm')}假期</span>` : ''}</div>
         <div class="topbar-chips">
-          ${paused ? `<span class="top-chip">暂停计中</span>` : `<span class="top-chip heart">${ic('heart', 'sm')}羁绊 ${me.intimacy}</span>`}
+          ${paused ? `<span class="top-chip">暂停计分中</span>` : `<span class="top-chip heart">${ic('heart', 'sm')}羁绊 ${me.intimacy}</span>`}
           <span class="top-chip gold" title="${me.currentAllowance ? `下月预计 ¥${me.nextAllowance}` : '按本月当前羁绊与无投诉奖估算'}">${me.currentAllowance ? `${me.currentAllowance.isPrevMonth === false ? Number(String(me.currentAllowance.monthKey || '').split('-')[1]) + '月' : '本月'} ¥${me.currentAllowance.allowanceYuan}` : `预计 ¥${me.nextAllowance}`}</span>
         </div>
       </div>
       <div class="topbar-tools">
-        <button class="icon-btn mute-btn ${Sfx.muted ? 'is-muted' : ''}" title="${Sfx.muted ? '全部声音已静音（点击开启）' : '切换全部声音'}" onclick="toggleMute()">${ic(Sfx.muted ? 'volumeX' : 'volume2', 'sm')}</button>
-        <button class="icon-btn tts-btn ${Sfx.ttsMuted ? 'is-muted' : ''}" title="${Sfx.ttsMuted ? '语音朗读已关闭（点击开启）' : '语音朗读已开启（点击关闭）'}" onclick="toggleTtsMute()">${ic(Sfx.ttsMuted ? 'micOff' : 'mic', 'sm')}</button>
-        <button class="icon-btn" title="月报" onclick="openMonthly()">${ic('barChart', 'sm')}</button>
-        <button class="icon-btn" title="玩法说明" onclick="openGuide()">${ic('helpCircle', 'sm')}</button>
-        <button class="icon-btn" title="刷新" onclick="refreshMe().then(renderChild)">${ic('refresh', 'sm')}</button>
-        <button class="icon-btn is-danger" title="退出登录" onclick="doLogout()">${ic('logOut', 'sm')}</button>
+        <button class="icon-btn" title="历史月报" onclick="openMonthly()">${ic('barChart', 'sm')}</button>
+        <button class="icon-btn" title="更多工具" onclick="openChildTools()">${ic('moreHorizontal', 'sm')}</button>
       </div>
     </div>
     ${installLink() ? `<div class="muted-line" style="text-align:right;margin:-4px 2px 6px">${installLink().replace(' · ', '')}</div>` : ''}
-    ${paused ? `<div class="warnbox">暂停计期间：不重置、不计连击、不扣分，好好休息 💤</div>` : ''}
-    ${me.fainted ? `<div class="warnbox">💤 灵伴在休眠茧里休息，去「灵伴」页免费唤醒它就能继续对战和领心光</div>` : ''}
+    ${paused ? `<div class="warnbox">暂停计分期间：不重置、不计连击、不扣分，好好休息</div>` : ''}
+    ${me.fainted ? `<div class="warnbox">灵伴在休眠茧里休息，去「灵伴」页免费唤醒它就能继续对战和领心光</div>` : ''}
+    <div class="bottom-dock-veil" aria-hidden="true"></div>
     <div class="tabs child-tabs" role="tablist">
       ${[['pet', 'paw', '灵伴'], ['report', 'fileText', '申报'], ['battle', 'swords', '对战'], ['shop', 'gift', '兑换'], ['book', 'bookOpen', '图鉴']].map(([k, ico, n]) =>
         `<button class="tab ${curTab === k ? 'on' : ''}" role="tab" aria-selected="${curTab === k}" onclick="switchChildTab('${k}')">${ic(ico)}<span>${n}</span></button>`).join('')}
@@ -922,17 +971,33 @@ function renderChild() {
   if (window.PetAnim) { checkReturnEvent(); PetAnim.scan(document.getElementById('tabbody')); }
 }
 
-// 切换孩子端 Tab：离开对战时清轮询，防定时器泄漏污染其他 Tab
+// 孩子端精简顶栏「更多工具」抽屉
+function openChildTools() {
+  openModal(`<h3 class="h3-ic">${ic('sparkles')}星海工具箱</h3>
+    <div class="muted-line">声音、朗读、玩法说明与账号操作都在这里。</div>
+    <div class="tool-drawer-grid">
+      <button class="tool-drawer-btn ${Sfx.muted ? 'is-off' : ''}" onclick="toggleMute();openChildTools()">${ic(Sfx.muted ? 'volumeX' : 'volume2', 'sm')}<span>${Sfx.muted ? '声音已静音' : '音效已开启'}</span></button>
+      <button class="tool-drawer-btn ${Sfx.ttsMuted ? 'is-off' : ''}" onclick="toggleTtsMute();openChildTools()">${ic(Sfx.ttsMuted ? 'micOff' : 'mic', 'sm')}<span>${Sfx.ttsMuted ? '朗读已关闭' : '语音已开启'}</span></button>
+      <button class="tool-drawer-btn" onclick="closeModal();openMonthly()">${ic('barChart', 'sm')}<span>历史月报</span></button>
+      <button class="tool-drawer-btn" onclick="closeModal();openGuide()">${ic('helpCircle', 'sm')}<span>玩法说明</span></button>
+      <button class="tool-drawer-btn" onclick="closeModal();refreshMe().then(()=>{renderChild();toast('已同步最新星光')})">${ic('refresh', 'sm')}<span>同步刷新</span></button>
+      <button class="tool-drawer-btn is-danger" onclick="closeModal();doLogout()">${ic('logOut', 'sm')}<span>退出登录</span></button>
+    </div>
+    <button class="btn ghost" onclick="closeModal()">关闭</button>`);
+}
+
+// 切换孩子端 Tab：离开对战时清轮询，且自动回顶避免顶栏滚出视野
 function switchChildTab(k) {
   if (curTab === 'battle' && k !== 'battle') { stopPoll(); curBattle = null; resetArenaAnim(); }
-  curTab = k; renderChild();
+  curTab = k;
+  scrollTopInstant();
+  renderChild();
 }
 
 // Keep the child home screen focused on one clear next step.
 function openTodayAdventure() {
   if (!me.fedToday && !me.paused && !me.fainted) return doFeed();
-  curTab = 'report';
-  renderChild();
+  switchChildTab('report');
 }
 
 // —— 新手说明（首次进入自动弹，之后点「📖 玩法」回看）——
@@ -1122,7 +1187,7 @@ function adventureCard() {
     return `<div class="adventure-map-row">
     <button class="adventure-node ${n.status} ${n.visited ? 'visited' : ''}" ${n.available ? '' : 'disabled'} onclick="openAdventureChoice('${esc(n.id)}')">
       <span class="adventure-node-day">D${n.day}</span>
-      <span class="adventure-node-icon">${n.icon}</span>
+      <span class="adventure-node-icon">${adventureNodeIconHtml(n)}</span>
       <span class="adventure-node-copy"><b>${esc(n.name)} <em>${label}</em></b><small>${esc(n.region)} · ${esc(n.desc)}</small></span>
       <span class="adventure-node-mark">${mark}</span>
     </button>${i < a.nodes.length - 1 ? '<span class="adventure-line" aria-hidden="true"></span>' : ''}</div>`;
@@ -1238,20 +1303,36 @@ function localDayKeyOffset(daysAgo) {
 function starHeatmapHtml() {
   const hist = new Set(Array.isArray(me.feedHistory) ? me.feedHistory : []);
   if (me.fedToday) hist.add(localDayKeyOffset(0));
+  let lit30 = 0;
+  for (let i = 29; i >= 0; i--) if (hist.has(localDayKeyOffset(i))) lit30++;
+  const dots14 = [];
+  for (let i = 13; i >= 0; i--) {
+    const dk = localDayKeyOffset(i);
+    const on = hist.has(dk);
+    const isToday = i === 0;
+    dots14.push(`<i class="st-dot${on ? ' on' : ''}${isToday ? ' today' : ''}" title="${dk}${on ? ' 已点亮' : ''}"></i>`);
+  }
+  const comebackNote = (me.comebackCount || 0) > 0 ? ` · 回归 ${me.comebackCount} 次` : '';
+  return `<div class="star-trail" role="button" tabindex="0" onclick="openStarCalendar()" aria-label="近30天已点亮${lit30}颗星，点击查看完整星历">
+    <div class="st-dots">${dots14.join('')}</div>
+    <div class="st-meta"><span>近 30 天点亮 <b>${lit30}</b> 颗星${comebackNote}</span><span class="st-more">查看星历 ›</span></div>
+  </div>`;
+}
+function openStarCalendar() {
+  const hist = new Set(Array.isArray(me.feedHistory) ? me.feedHistory : []);
+  if (me.fedToday) hist.add(localDayKeyOffset(0));
   const dots = [];
   let lit = 0;
   for (let i = 29; i >= 0; i--) {
     const dk = localDayKeyOffset(i);
     const on = hist.has(dk);
     if (on) lit++;
-    const isToday = i === 0;
-    dots.push(`<i class="hm-dot${on ? ' on' : ''}${isToday ? ' today' : ''}" title="${dk}${on ? ' 已点亮' : ''}"></i>`);
+    dots.push(`<i class="hm-dot${on ? ' on' : ''}${i === 0 ? ' today' : ''}" title="${dk}${on ? ' 已点亮' : ''}"></i>`);
   }
-  const comebackNote = (me.comebackCount || 0) > 0 ? ` · 回归 ${me.comebackCount} 次` : '';
-  return `<div class="star-heatmap" aria-label="近30天已点亮${lit}天">
-    <div class="hm-grid">${dots.join('')}</div>
-    <div class="hm-caption">近 30 天点亮 <b>${lit}</b> 颗星${comebackNote} · 歇一两天星海依然在</div>
-  </div>`;
+  openModal(`<h3 class="h3-ic">${ic('sparkles')}30 日星光星历</h3>
+    <div class="lead">歇一两天星海依然在，每一颗亮起的星都算数。</div>
+    <div class="star-heatmap" style="margin:14px 0"><div class="hm-grid">${dots.join('')}</div><div class="hm-caption">近 30 天共点亮 <b>${lit}</b> 颗星</div></div>
+    <button class="btn ghost" onclick="closeModal()">关闭</button>`);
 }
 function pinnedGoalBarHtml() {
   const rid = me.pinnedRewardId;
@@ -1341,7 +1422,7 @@ function sharedGoalCardHtml(sg, mode) {
     ${contribHtml}
     ${!achieved && !full ? `
       <div class="sg-give-row">
-        <button class="btn sm ok" ${canGive && me.intimacy >= 5 ? '' : 'disabled'} onclick="contributeSharedGoal(5)">投 5 分</button>
+        <button class="btn sm soft-ok" ${canGive && me.intimacy >= 5 ? '' : 'disabled'} onclick="contributeSharedGoal(5)">投 5 分</button>
         <button class="btn sm" ${canGive && me.intimacy >= 10 ? '' : 'disabled'} onclick="contributeSharedGoal(10)">投 10 分</button>
         <button class="btn sm ghost" ${canGive ? '' : 'disabled'} onclick="openCustomContribute()">自定义</button>
       </div>` : ''}
@@ -1461,15 +1542,20 @@ function childPetTab() {
       ? `<div class="muted-line">⏰ 提醒：明天再不投喂，灵伴就要先睡一会儿啦（进度不会丢）</div>`
       : `<div class="muted-line">🌟 灵伴有点想念你啦，今天回来投喂就能继续点亮星光～</div>`;
   }
+  const subParts = [];
+  if (p.nickname !== p.speciesName) subParts.push(p.speciesName);
+  subParts.push(p.stage, `${p.elementName}系`, lore.region);
+  if (p.tier) subParts.push(`${p.tier}级神兽`);
+  else if (p.stageKey === 'awaken') subParts.push('觉醒');
   return `${welcome}
-    <div class="pet-hero-stage v13-hero" data-tilt="1">
+    <div class="pet-hero-stage v13-hero" data-el="${esc(p.element || 'fire')}" data-tilt="1">
       ${petArtHero(p, me.fainted)}
       <div class="hero-identity">
         <div class="hero-name-row">
           <h1 class="hero-title">${esc(p.nickname)}</h1>
           <span class="hero-lv">Lv${p.level}</span>
         </div>
-        <div class="hero-sub">${p.speciesName} · ${p.stage} · ${p.elementName}系 · ${lore.region}${p.tier ? ' · ' + p.tier + '级神兽' : (p.stageKey === 'awaken' ? ' · 觉醒' : '')}</div>
+        <div class="hero-sub">${subParts.join(' · ')}</div>
       </div>
       <div class="hero-xp">
         <div class="xpbar"><i style="width:${xpPct}%"></i></div>
@@ -1684,7 +1770,7 @@ function renderChildBattleTab(b) {
         <div class="boss-poster-meta"><span>本赛季首领 · ${me.boss.elementName}系</span><span>${me.boss.daysLeft} 天后轮换</span></div>
         <h2 class="boss-poster-name">${esc(me.boss.name)}</h2>
         <p class="boss-poster-lore">${esc(me.boss.lore)}</p>
-        <div class="boss-poster-tip">${ic('swords', 'sm')}<span>推荐克制 ${me.boss.elementName} 系技能 · 首杀点亮图鉴</span></div>
+        <div class="boss-poster-tip">${ic('swords', 'sm')}<span>${(() => { const ct = bossCountersText(me.boss.element); return ct ? `推荐${ct}系技能克制 · 首杀点亮图鉴` : `首杀点亮图鉴 · 额外奖励羁绊`; })()}</span></div>
       </div>
     </div>` : ''}
     <div class="bt-meter">
@@ -1701,29 +1787,56 @@ function renderChildBattleTab(b) {
         <button class="btn sm" onclick="startBattle('boss')">出发</button>
       </div>
       ${others.map(o => `
-        <div class="action-row"><div class="t"><div class="n">与 ${esc(o.name)} 联手讨伐</div><div class="s">TA 的灵伴分身并肩作战</div></div><button class="btn sm ok" onclick="startBattle('coop','${o.id}')">组队</button></div>
-        <div class="action-row"><div class="t"><div class="n">与 ${esc(o.name)} 切磋</div><div class="s">单挑 ${esc(o.name)} 的 AI 分身（Lv${o.level}）</div></div><button class="btn sm bad" onclick="startBattle('sibling','${o.id}')">切磋</button></div>`).join('') || '<div class="muted-line">还没有兄弟姐妹可以约战（等家长添加）</div>'}
+        <div class="action-row"><div class="t"><div class="n">与${esc(o.name)}联手讨伐</div><div class="s">TA 的灵伴分身并肩作战</div></div><button class="btn sm soft-ok" onclick="startBattle('coop','${o.id}')">组队</button></div>
+        <div class="action-row"><div class="t"><div class="n">与${esc(o.name)}切磋</div><div class="s">单挑${esc(o.name)}的 AI 分身（Lv${o.level}）</div></div><button class="btn sm soft-gold" onclick="startBattle('sibling','${o.id}')">切磋</button></div>`).join('') || '<div class="muted-line">还没有兄弟姐妹可以约战（等家长添加）</div>'}
     </div>
     <div class="section-flat mt16">
       <h3 class="section-heading"><span class="h3-ic">${ic('users')}好友对战</span></h3>
-      <div class="friend-code-banner"><span>我的对战码</span><b>${me.friendCode}</b></div>
-      <div class="row mt8"><input id="fr_code" inputmode="numeric" maxlength="6" placeholder="输入对方 6 位对战码" style="margin-top:0;flex:1"><button class="btn sm" onclick="doAddFriend()">加好友</button></div>
+      <div class="friend-code-banner"><div class="friend-code-left"><span>我的 6 位对战码（分享给同学）</span><b>${esc(me.friendCode || '------')}</b></div><button class="btn sm ghost" onclick="copyFriendCode()">${ic('copy', 'sm')}<span>复制</span></button></div>
+      <div class="row mt8"><input id="fr_code" inputmode="numeric" maxlength="6" placeholder="输入对方 6 位对战码" style="margin-top:0;flex:1"><button class="btn sm soft-gold" onclick="doAddFriend()">加好友</button></div>
       ${(me.invites || []).length ? `
         <h3 class="mt8">收到的对战邀请</h3>
         ${me.invites.map(inv => `
           <div class="item">
             <div class="t"><div class="n">${esc(inv.from.name)} Lv${inv.from.level}（${esc(inv.from.speciesName)}）</div><div class="s">向你发起对战</div></div>
-            <button class="btn sm ok" onclick="acceptInvite('${inv.id}')">应战</button>
+            <button class="btn sm soft-ok" onclick="acceptInvite('${inv.id}')">应战</button>
             <button class="btn sm ghost" onclick="declineInvite('${inv.id}')">拒绝</button>
           </div>`).join('')}` : ''}
       <div class="muted-line mt8">我的好友（${(me.friends || []).length}/20）</div>
       ${(me.friends || []).length ? me.friends.map(fr => `
         <div class="item">
           <div class="t"><div class="n">${esc(fr.name)} Lv${fr.level} ${fr.online ? '<span class="badge g">在线</span>' : ''}</div><div class="s">最近活跃：${fr.lastSeenAt ? fmt(fr.lastSeenAt) : '未知'}</div></div>
-          <button class="btn sm bad" ${fr.online ? '' : 'disabled'} data-code="${esc(fr.friendCode)}" data-name="${esc(fr.name)}" onclick="inviteFriend(this.dataset.code, this.dataset.name)">邀请对战</button>
+          <button class="btn sm soft-gold" ${fr.online ? '' : 'disabled'} data-code="${esc(fr.friendCode)}" data-name="${esc(fr.name)}" onclick="inviteFriend(this.dataset.code, this.dataset.name)">邀请对战</button>
           <button class="btn sm ghost" data-fid="${esc(fr.familyId)}" data-cid="${esc(fr.childId)}" onclick="delFriend(this.dataset.fid, this.dataset.cid)">删除</button>
         </div>`).join('') : '<div class="muted-line">输入同学的 6 位对战码即可加好友约战。</div>'}
     </div>`;
+}
+function copyFriendCode() {
+  const code = String((me && me.friendCode) || '').trim();
+  if (!code) return toast('暂未生成对战码，请稍后刷新', true);
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(code)
+      .then(() => toast('已复制对战码：' + code))
+      .catch(() => fallbackCopyCode(code));
+    return;
+  }
+  fallbackCopyCode(code);
+}
+function fallbackCopyCode(code) {
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = code;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    const copied = document.execCommand && document.execCommand('copy');
+    ta.remove();
+    toast(copied ? ('已复制对战码：' + code) : ('请手动记下对战码：' + code));
+  } catch (_) {
+    toast('请手动记下对战码：' + code);
+  }
 }
 // —— v9: 出战技能配置（4 选 3）——————————————————————
 let loPick = [];
@@ -1985,19 +2098,24 @@ function childShopTab() {
       ${rewards.length ? rewards.map(r => {
         const pinned = me.pinnedRewardId === r.id;
         const gap = Math.max(0, r.cost - me.intimacy);
+        const canRedeem = me.intimacy >= r.cost;
         const cashSub = r.type === 'cash' ? typeLabel(r) : '';
+        const descText = r.type === 'cash'
+          ? (r.desc && r.desc.includes('折损') ? esc(r.desc) : `${cashSub}${r.desc ? ' · ' + esc(r.desc) : ''}`)
+          : esc(r.desc || typeLabel(r));
+        const btnLabel = r.type === 'cash' ? `${r.cost}分 · 支取` : `${r.cost}分 · 兑换`;
         return `
         <div class="action-row">
           ${rewardOrb(r.type)}
           <div class="t">
             <div class="n">${esc(r.name)}</div>
-            <div class="s">${r.type === 'cash' ? `${cashSub}${r.desc ? ' · ' + esc(r.desc) : ''}` : esc(r.desc || typeLabel(r))}</div>
+            <div class="s">${descText}</div>
             <div class="reward-meta-row">
               <span class="reward-gap${gap === 0 ? ' ready' : ''}">${gap === 0 ? '已攒够' : `还差 ${gap} 分`}</span>
-              <button type="button" class="pin-btn${pinned ? ' on' : ''}" onclick="pinGoal('${r.id}')">${ic('star', 'sm')}<span>${pinned ? '目标中' : '设为目标'}</span></button>
+              ${(gap > 0 || pinned) ? `<button type="button" class="pin-btn${pinned ? ' on' : ''}" onclick="pinGoal('${r.id}')">${ic('star', 'sm')}<span>${pinned ? '目标中' : '设为目标'}</span></button>` : ''}
             </div>
           </div>
-          <button class="btn sm ${r.type === 'cash' ? 'warn' : 'ok'}" ${me.intimacy < r.cost ? 'disabled' : ''} onclick="doRedeem('${r.id}')">${r.cost} 分</button>
+          <button class="btn sm ${canRedeem ? (r.type === 'cash' ? 'soft-gold' : '') : 'ghost'}" ${canRedeem ? '' : 'disabled'} onclick="doRedeem('${r.id}')">${btnLabel}</button>
         </div>`;
       }).join('') : `<div class="empty-calm">${ic('gift', 'lg')}<span>家长还没有上架奖励，快去提醒一下吧。</span></div>`}
     </div>
@@ -2056,7 +2174,10 @@ function childBookTab() {
     const thumb = V13_ART[sp.id] ? `<img class="dex-img" src="${speciesImgPath(sp.id)}" alt="" loading="lazy" decoding="async">` : `<div class="dex-emoji">${sp.emoji}</div>`;
     if (graduatedNames.has(sp.name)) return `<div class="dex-slot own">${thumb}<div class="dex-name">${esc(sp.name)}</div><div class="badge g">毕业伙伴</div></div>`;
     if (seenMap[sp.id]) return `<div class="dex-slot seen">${thumb.replace('dex-img', 'dex-img sil').replace('dex-emoji', 'dex-emoji sil')}<div class="dex-name">？？？</div><div class="badge">遭遇过</div></div>`;
-    return `<div class="dex-slot unknown"><div class="dex-unknown-orb">${ic('sparkles', 'sm')}</div><div class="dex-name">未遭遇</div></div>`;
+    const mysteryThumb = V13_ART[sp.id]
+      ? `<img class="dex-img mystery" src="${speciesImgPath(sp.id)}" alt="" loading="lazy" decoding="async">`
+      : `<div class="dex-unknown-orb">${ic('sparkles', 'sm')}</div>`;
+    return `<div class="dex-slot unknown">${mysteryThumb}<div class="dex-name">未遭遇</div></div>`;
   }).join('');
   const bossTotal = window.SpeciesMod ? window.SpeciesMod.BOSS_ROSTER.length : 0;
   const wildIds = new Set(wild.map(s => s.id));
@@ -2078,8 +2199,14 @@ function childBookTab() {
     <div class="card">
       <h3><span class="h3-ic">${ic('sparkles')}家庭星河共鸣墙</span> <span class="badge g">并肩发光 · 不比高低</span></h3>
       <div class="lead">我们家灵伴合计成长 <b>Lv${familyLvSum}</b>，每个人都有自己的节奏与闪光点：</div>
-      <div class="star-wall">${me.siblings.slice().map(s => `
-        <div class="item"><div class="t"><div class="n">${s.petEmoji} ${esc(s.name)}</div><div class="s">正在照亮属于自己的星途 · Lv${s.level}</div></div><span class="badge g">✦ 星火绽放</span></div>`).join('')}
+      <div class="star-wall">${me.siblings.slice().map(s => {
+        const stKey = s.level >= 20 ? 'awaken' : s.level >= 12 ? 'adult' : s.level >= 5 ? 'juvenile' : 'orb';
+        const stName = s.level >= 20 ? '觉醒同行' : s.level >= 12 ? '成体星辉' : s.level >= 5 ? '幼体启程' : '心光初聚';
+        const badgeTxt = s.level >= 20 ? '星海觉醒' : s.level >= 12 ? '星芒炽盛' : s.level >= 5 ? '星火成长' : '初入星途';
+        const avatar = petArt(s.petEmoji, stKey, 'xs', false);
+        return `
+        <div class="star-wall-row">${avatar}<div class="t"><div class="n">${esc(s.name)}</div><div class="s">${stName} · Lv${s.level} · 羁绊 ${s.intimacy}</div></div><span class="badge ${s.level >= 12 ? 'a' : 'g'}">${badgeTxt}</span></div>`;
+      }).join('')}
       </div>
     </div>
     <div class="card">
@@ -2164,9 +2291,10 @@ function renderParent() {
       </div>
     </div>
     ${installLink() ? `<div class="muted-line" style="text-align:right;margin:-4px 2px 6px">${installLink().replace(' · ', '')}</div>` : ''}
+    <div class="bottom-dock-veil" aria-hidden="true"></div>
     <div class="tabs parent-tabs" role="tablist">
       ${[['overview', 'layoutGrid', '总览'], ['inbox', 'inbox', '审核'], ['ops', 'sliders', '操作'], ['rewards', 'gift', '奖励'], ['ledger', 'wallet', '账本'], ['settings', 'settings', '设置']].map(([k, ico, n]) =>
-        `<button class="tab ${pTab === k ? 'on' : ''}" role="tab" aria-selected="${pTab === k}" onclick="pTab='${k}';renderParent()">${ic(ico)}<span>${n}</span>${k === 'inbox' && pendingN ? `<span class="tab-dot">${pendingN}</span>` : ''}</button>`).join('')}
+        `<button class="tab ${pTab === k ? 'on' : ''}" role="tab" aria-selected="${pTab === k}" onclick="pTab='${k}';scrollTopInstant();renderParent()">${ic(ico)}<span>${n}</span>${k === 'inbox' && pendingN ? `<span class="tab-dot">${pendingN}</span>` : ''}</button>`).join('')}
     </div>
     <div id="ptab"></div>`;
   const b = $('#ptab');
@@ -2194,8 +2322,8 @@ function parentTodoBanner() {
   const pendFAll = totalFulfillPending();
   const pendM = totalMilestonePending();
   const parts = [];
-  if (pendR) parts.push(`<button class="todo-pill gold" onclick="pTab='inbox';renderParent()">${ic('inbox', 'sm')}<span><b>${pendR}</b> 条申报待审</span></button>`);
-  if (pendFAll) parts.push(`<button class="todo-pill teal" onclick="pTab='rewards';renderParent()">${ic('gift', 'sm')}<span><b>${pendFAll}</b> 项奖励待处理${pendF ? `（含 ${pendF} 申请核销）` : ''}</span></button>`);
+  if (pendR) parts.push(`<button class="todo-pill gold" onclick="pTab='inbox';scrollTopInstant();renderParent()">${ic('inbox', 'sm')}<span><b>${pendR}</b> 条申报待审</span></button>`);
+  if (pendFAll) parts.push(`<button class="todo-pill teal" onclick="pTab='rewards';scrollTopInstant();renderParent()">${ic('gift', 'sm')}<span><b>${pendFAll}</b> 项奖励待处理${pendF ? `（含 ${pendF} 申请核销）` : ''}</span></button>`);
   if (pendM) parts.push(`<span class="todo-pill gold static">${ic('trophy', 'sm')}<span><b>${pendM}</b> 份学期大奖待裁定</span></span>`);
   if (!parts.length) {
     return `<div class="parent-calm-bar">${ic('check', 'sm')}<span>当前无待处理申报或核销，一切安好。</span></div>`;
@@ -2282,7 +2410,7 @@ function parentOverview() {
         </div>` : ''}
       <div class="kid-actions-primary">
         <button class="btn sm ghost" onclick="genBind('${c.id}')">${ic('smartphone', 'sm')}<span>绑定码</span></button>
-        <button class="btn sm ${c.paused ? 'ok' : 'ghost'}" onclick="togglePause('${c.id}',${!c.paused})">${ic(c.paused ? 'play' : 'pause', 'sm')}<span>${c.paused ? '恢复计分' : '暂停计'}</span></button>
+        <button class="btn sm ${c.paused ? 'soft-ok' : 'ghost'}" onclick="togglePause('${c.id}',${!c.paused})">${ic(c.paused ? 'play' : 'pause', 'sm')}<span>${c.paused ? '恢复计分' : '暂停计分'}</span></button>
       </div>
       <div class="kid-actions-secondary">
         <button class="btn-link" onclick="unbindChild('${c.id}')">${ic('logOut', 'sm')}<span>解绑设备(${c.devices || 0})</span></button>
@@ -2663,14 +2791,27 @@ async function fulfill(id) {
 
 function parentLedger() {
   const mk = curMonthKey();
+  const settledAtByChild = {};
+  for (const ch of (fam.children || [])) {
+    const cur = ch.currentAllowance && ch.currentAllowance.monthKey === mk && ch.currentAllowance.settledAt ? ch.currentAllowance : null;
+    const rep = cur || (ch.monthlyReports || []).find(r => r && r.monthKey === mk && r.settledAt);
+    if (rep) {
+      const ts = Date.parse(rep.settledAt);
+      if (!isNaN(ts)) settledAtByChild[ch.id] = ts;
+    }
+  }
   return `<div class="section-flat first-flat">
     <div class="section-head-row">
       <h3 class="section-heading"><span class="h3-ic">${ic('wallet')}账本</span></h3>
       <button class="btn sm ghost" onclick="openMonthly()">${ic('barChart', 'sm')}<span>历史月报</span></button>
     </div>
-    <div class="muted-line" style="margin-bottom:8px">每笔留痕，当月可撤销（反向调分并留对冲记录；灵伴成长点不回收）。系统结算与跨月账目不可撤销。</div>
+    <div class="muted-line" style="margin-bottom:8px">每笔留痕，当月可撤销（反向调分并留对冲记录；灵伴成长点不回收）。系统结算、对冲记录与跨月/已结算账目不可撤销。</div>
     ${(fam.ledger || []).slice(0, 100).map(l => {
-      const canUndo = !l.reversed && !l.noUndo && l.by !== 'system' && localMonthKeyOf(l.ts) === mk && l.childName;
+      const settledTs = l.childId ? settledAtByChild[l.childId] : undefined;
+      const entryTs = l.ts ? Date.parse(l.ts) : NaN;
+      const lockedByEarlySettle = typeof settledTs === 'number' && !isNaN(entryTs) && entryTs <= settledTs;
+      const isUndoRow = !!(l.isUndo || String(l.reason || '').startsWith('撤销：'));
+      const canUndo = !l.reversed && !l.noUndo && !isUndoRow && !lockedByEarlySettle && l.by !== 'system' && localMonthKeyOf(l.ts) === mk && l.childName;
       const cls = l.delta > 0 ? 'pos' : l.delta < 0 ? 'neg' : 'zero';
       return `
       <div class="action-row ledger-line">
@@ -2680,7 +2821,7 @@ function parentLedger() {
         </div>
         ${canUndo ? `<button class="btn-link" onclick="undoLedger('${l.id}')">${ic('undo', 'sm')}<span>撤销</span></button>` : l.reversed ? '<span class="badge r">已撤销</span>' : ''}
         <div class="ledger-amt">
-          <div class="amt ${cls}">${l.delta > 0 ? '+' + l.delta : l.delta === 0 ? '·' : l.delta}</div>
+          <div class="amt ${cls}">${l.delta > 0 ? '+' + l.delta : l.delta === 0 ? '—' : l.delta}</div>
           ${typeof l.after === 'number' ? `<div class="s">余 ${l.after}</div>` : ''}
         </div>
       </div>`;
@@ -2710,11 +2851,11 @@ function parentSettings() {
       </div>
       ${rc ? `
       <div class="form-grid-2">
-        ${[['feed', '每日作业投喂'], ['streak', '连续7天奖励'], ['quiz', '默写/出门测奖励'], ['exam', '考试奖励'], ['examMin', '考试门槛（分）'], ['quizMin', '默写门槛（%）'], ['pride', '自豪/假期成就'], ['noComplaint', '当月无投诉奖'], ['complaint', '投诉扣分']].map(([k, n]) => `
-          <div><label>${n}</label><input id="rl_${k}" type="number" value="${rl[k] !== undefined ? rl[k] : fam.rules[k]}"></div>`).join('')}
+        ${[['feed', '每日作业投喂'], ['streak', '连续7天奖励'], ['quiz', '默写/出门测奖励'], ['exam', '考试奖励'], ['examMin', '考试门槛（分）'], ['quizMin', '默写门槛（%）'], ['pride', '自豪/假期成就'], ['noComplaint', '当月无投诉奖'], ['complaint', '投诉扣分']].map(([k, n], idx) => `
+          <div class="${idx === 8 ? 'form-span-2' : ''}"><label>${n}</label><input id="rl_${k}" type="number" value="${rl[k] !== undefined ? rl[k] : fam.rules[k]}"></div>`).join('')}
       </div>
-      <div class="muted-line mt8">仅对 ${esc(rc.name)} 生效；保存属敏感操作，需输入 PIN 确认。</div>
-      <button class="btn" onclick="saveRules()">保存 ${esc(rc.name)} 的规则</button>` : '<div class="muted-line">先添加孩子</div>'}
+      <div class="muted-line mt8">仅对${esc(rc.name)}生效；保存属敏感操作，需输入 PIN 确认。</div>
+      <button class="btn" onclick="saveRules()">保存${esc(rc.name)}的规则</button>` : '<div class="muted-line">先添加孩子</div>'}
     </div>
     <div class="section-flat mt16">
       <h3 class="section-heading"><span class="h3-ic">${ic('plus')}自定义快捷项${rc ? `（${esc(rc.name)}）` : ''}</span></h3>
