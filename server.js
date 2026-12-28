@@ -25,7 +25,7 @@ const PUBLIC_DIR = path.join(__dirname, 'public');
 const PHOTO_DIR = path.join(__dirname, 'data', 'photos');
 
 // v7: 手机端检测升级 —— 云端最新 APK 版本（每次发新 APK 时同步更新这三项；apkUrl 指向云端静态文件）
-const APP_VERSION = { versionCode: 14, versionName: 'v13.7', apkUrl: '/apk/habitpet-latest.apk' };   // v13.7：月结零花钱口径统一 + 现金奖励改为本月提前支取 + 跨月/离线/实扣/双退分全链路修复（同步重打 v13.7 APK）
+const APP_VERSION = { versionCode: 15, versionName: 'v13.8', apkUrl: '/apk/habitpet-latest.apk' };   // v13.8：深海星夜×琥珀金绘本 UI 重铸（DESIGN.md + 孩子端五页/登录页精雕 + 家长端硬伤修复）+ 财务一致性/提前结算月报/CI 全绿修复（同步重打 v13.8 APK）
 // ⚠️ v12.4.1 服务端热修（2026-11-02）：高等级对战胜利心光保底 1 点（原 Math.round(2×0.2)=0 → Lv14+ 全 +0）。
 //    纯服务端改动，APK 无需重发，故 versionCode 保持 10 不动——绝不能单方面抬高，否则客户端会提示更新却无包可下。
 
@@ -69,6 +69,8 @@ function ledger(family, child, delta, reason, by, xp, opts) {
     after: child ? child.intimacy : null   // v7: 变动后羁绊结余（对账用；调用处均先改分后记账）
   };
   if (opts && opts.noUndo) row.noUndo = true;
+  if (opts && opts.isUndo) row.isUndo = true;
+  if (opts && opts.undoOf) row.undoOf = opts.undoOf;
   if (opts && typeof opts.actualDelta === 'number') row.actualDelta = opts.actualDelta;
   family.ledger.unshift(row);
   if (family.ledger.length > 2000) family.ledger.length = 2000;
@@ -448,6 +450,7 @@ const routes = {
   async adventureExplore(sess, p) {
     const f = store.familyById(sess.familyId); const c = ensureChild(f, sess.childId);
     if (!c) return { code: 404, body: { error: '孩子不存在' } };
+    engine.ensureMonth(f, c);
     const today = engine.dateKey();
     const result = adventure.explore(c, p.nodeId, today, p.choiceId);
     if (!result.error) engine.markDailyQuest(f, c, 'adventure');   // v9: 每日任务板
@@ -607,6 +610,8 @@ const routes = {
   },
   async battleStart(sess, p) {
     const f = store.familyById(sess.familyId); const me = ensureChild(f, sess.childId);
+    if (!me) return { code: 404, body: { error: '孩子不存在' } };
+    engine.ensureMonth(f, me);
     if (!me.pet) return { code: 400, body: { error: '先选灵伴才能对战' } };
     if (me.fainted) return { code: 400, body: { error: '灵伴在休眠茧里，先唤醒才能对战' } };
     if (me.pausedAt) return { code: 400, body: { error: '暂停计分期间好好休息，恢复后再对战' } };
@@ -768,6 +773,8 @@ const routes = {
   // 本地对战结束后的云端结算：服务端按同一公式重算心光（每日上限钳制），不可被客户端刷分
   async battleFinish(sess, p) {
     const f = store.familyById(sess.familyId); const c = ensureChild(f, sess.childId);
+    if (!c) return { code: 404, body: { error: '孩子不存在' } };
+    engine.ensureMonth(f, c);
     if (!c.pet) return { code: 400, body: { error: '还没有灵伴' } };
     const mode = ['sibling', 'boss', 'coop'].includes(p.mode) ? p.mode : null;
     if (!mode) return { code: 400, body: { error: '未知对战模式' } };
@@ -927,13 +934,15 @@ const routes = {
     }
     const d = Math.round(Number(p.delta) || 0);
     if (!d) return { code: 400, body: { error: '无效数值' } };
+    const xpBefore = c.xp;
     if (d > 0) {
       if (!engine.canEarnWeek(c, f.config.weeklyCap, d)) return { code: 400, body: { error: '本周加分已达上限' } };
       engine.addXP(c, d); engine.noteWeekEarn(c, d);
     }
     if (d < 0 && c.pausedAt) return { code: 400, body: { error: '暂停计期间不扣分' } };
     const act = engine.addIntimacy(c, d);
-    ledger(f, c, d, `家长手动：${String(p.reason || '无说明').slice(0, 100)}`, 'parent', d > 0 ? d : 0, { actualDelta: act });
+    const actXp = c.xp - xpBefore;
+    ledger(f, c, d, `家长手动：${String(p.reason || '无说明').slice(0, 100)}`, 'parent', actXp, { actualDelta: act });
     const __fv4 = familyView(f); store.save(); return { code: 200, body: { ok: true, family: __fv4 } };
   },
   // —— 投诉记录（v3：数组化，可增删改查，次数不限；v4：支持"其他"来源+自定义扣分）——
@@ -1146,6 +1155,9 @@ const routes = {
     if (!e) return { code: 404, body: { error: '账目不存在' } };
     if (e.reversed) return { code: 400, body: { error: '该账目已撤销过' } };
     if (e.by === 'system') return { code: 400, body: { error: '系统结算账目不可撤销' } };
+    if (e.isUndo || String(e.reason || '').startsWith('撤销：')) {
+      return { code: 400, body: { error: '撤销对冲记录不可再次撤销' } };
+    }
     if (e.noUndo) {
       const msg = String(e.reason || '').includes('共愿')
         ? '共愿投入请通过总览页「解散并退回」处理'
@@ -1154,16 +1166,29 @@ const routes = {
           : '兑换账目不支持直接撤销（防退分后仍可核销双付），请通过核销或手动调分处理';
       return { code: 400, body: { error: msg } };
     }
-    if (!e.ts || isNaN(Date.parse(e.ts)) || engine.monthKey(new Date(e.ts)) !== engine.monthKey()) return { code: 400, body: { error: '仅可撤销当月账目' } };
+    const curMk = engine.monthKey();
+    if (!e.ts || isNaN(Date.parse(e.ts)) || engine.monthKey(new Date(e.ts)) !== curMk) return { code: 400, body: { error: '仅可撤销当月账目' } };
     const c = e.childId ? ensureChild(f, e.childId) : null;
     if (!c) return { code: 400, body: { error: '该账目未关联孩子，无法撤销' } };
-    if (e.delta < 0 && c.pausedAt) return { code: 400, body: { error: '暂停计期间不扣分，无法撤销该账目' } };
+    engine.ensureMonth(f, c);
+    // 防提前结算后撤销结算前账目，导致旧月已结零花钱未扣回却倒扣新周期余额
+    const settledCur = Array.isArray(c.monthlyReports) ? c.monthlyReports.find(r => r && r.monthKey === curMk && r.settledAt) : null;
+    if (settledCur) {
+      const settledTs = Date.parse(settledCur.settledAt);
+      const entryTs = Date.parse(e.ts);
+      if (!isNaN(settledTs) && !isNaN(entryTs) && entryTs <= settledTs) {
+        return { code: 400, body: { error: '该账目已随本月提前结算计入月报，不可再撤销' } };
+      }
+    }
     // 按实际入账/实扣值原路回退，且撤销退回不走正向倍率加成，防触底或神兽觉醒倍率导致多退
     const rawTarget = typeof e.actualDelta === 'number' ? -e.actualDelta : -e.delta;
+    if (rawTarget < 0 && c.pausedAt) return { code: 400, body: { error: '暂停计期间不扣分，无法撤销该账目' } };
     const actUndo = rawTarget !== 0 ? engine.addIntimacy(c, rawTarget, { raw: true }) : 0;
+    const xpBefore = c.xp;
     if (e.xp) engine.subXP(c, e.xp);   // 心光可回退；五维成长点不回收（UI 已注明）
+    const actXp = c.xp - xpBefore;
     e.reversed = true;
-    ledger(f, c, actUndo, `撤销：${e.reason}`, 'parent', 0, { actualDelta: actUndo });
+    ledger(f, c, actUndo, `撤销：${e.reason}`, 'parent', actXp, { actualDelta: actUndo, noUndo: true, isUndo: true, undoOf: e.id });
     const __fv13 = familyView(f); store.save(); return { code: 200, body: { ok: true, family: __fv13 } };
   },
   // 解绑设备：吊销该孩子全部登录（换手机/丢手机）
@@ -1265,8 +1290,9 @@ const routes = {
       for (const [cid, amt] of byChild.entries()) {
         const kid = f.children && f.children[cid];
         if (!kid || amt <= 0) continue;
+        engine.ensureMonth(f, kid);   // 先统一跨月结算口径，防兄弟姐妹退分落入不同月份
         kid.intimacy = Math.max(0, kid.intimacy + amt);   // 原路退回整数，不走倍率
-        ledger(f, kid, amt, `解散家庭共愿「${sg.title}」，退回已投羁绊`, 'parent', 0, { noUndo: true });
+        ledger(f, kid, amt, `解散家庭共愿「${sg.title}」，退回已投羁绊`, 'parent', 0, { actualDelta: amt, noUndo: true });
         refunded += amt;
       }
       ledger(f, null, 0, `解散家庭共愿「${sg.title}」（已退回 ${refunded} 羁绊）`, 'parent');
@@ -1284,6 +1310,8 @@ const routes = {
     let settledCount = 0;
     for (const c of Object.values(f.children)) {
       if (c.pausedAt) continue;
+      // 先补结尚未翻月的上月，防直接清空 monthKey 抹掉上月月报与无投诉奖
+      engine.ensureMonth(f, c);
       if (Array.isArray(c.monthlyReports) && c.monthlyReports.some(r => r && r.monthKey === curMk)) continue;
       c.monthKey = null;
       engine.ensureMonth(f, c);
@@ -1300,12 +1328,35 @@ const routes = {
   },
   async report(sess) {
     const f = store.familyById(sess.familyId);
+    let dirty = false;
+    for (const c of Object.values(f.children)) {
+      const prevMk = c.monthKey;
+      engine.ensureMonth(f, c);
+      if (c.monthKey !== prevMk) dirty = true;
+    }
+    if (dirty) store.save();
     const mk = engine.monthKey();
     const lines = [`【${f.name}·月报 ${mk}】`];
     for (const c of Object.values(f.children)) {
       const items = f.ledger.filter(l => l.childId === c.id && l.ts && !isNaN(Date.parse(l.ts)) && engine.monthKey(new Date(l.ts)) === mk);
-      const earned = items.filter(l => l.delta > 0).reduce((s, l) => s + l.delta, 0);
-      const spent = items.filter(l => l.delta < 0).reduce((s, l) => s + l.delta, 0);
+      const undoByOrig = new Map();
+      for (const l of items) if (l.undoOf) undoByOrig.set(l.undoOf, l);
+      let earned = 0, spent = 0;
+      for (const l of items) {
+        if (l.undoOf) continue;
+        if (!l.undoOf && (l.isUndo || String(l.reason || '').startsWith('撤销：'))) continue;
+        const eff = typeof l.actualDelta === 'number' ? l.actualDelta : (l.delta || 0);
+        let net = eff;
+        if (l.reversed) {
+          const pair = undoByOrig.get(l.id);
+          if (!pair) continue;
+          const pairEff = typeof pair.actualDelta === 'number' ? pair.actualDelta : (pair.delta || 0);
+          net = eff + pairEff;
+          if (net === 0) continue;
+        }
+        if (net > 0) earned += net;
+        else if (net < 0) spent += net;
+      }
       const complain = engine.activeComplaints(c, mk).length;
       lines.push(`\n${c.name}（${c.grade || '—'}）：`);
       lines.push(`· 当前羁绊 ${c.intimacy}（本月 +${earned} ${spent}）`);

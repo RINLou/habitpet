@@ -536,6 +536,7 @@
       }
       if (fc && 'pinnedRewardId' in state) fc.pinnedRewardId = state.pinnedRewardId;
       if (fc && Array.isArray(state.redemptions)) fc.redemptions = state.redemptions;
+      if (fc && Array.isArray(state.complaints)) fc.complaints = state.complaints;
     }
     schedulePull(800);   // 云端响应到达说明在线：尽快刷新本地家庭工作副本（家长配置改动生效）
     persist();
